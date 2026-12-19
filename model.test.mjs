@@ -1,0 +1,805 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+const m = await import(process.env.MODEL ?? new URL("./herdr/mods/drowned-bells/model.js", import.meta.url).href);
+const agent = (address, status, more = {}) => ({ address, status, pane: "p" + address, app: "claude", ...more });
+const live = (address, status, more = {}) => ({ address, status, state: "live", ...more });
+const space = (id, active) => ({ id, name: "space " + id, active, tabs: [] });
+const two = [space("a", true), space("b", false)];
+const one = { scale: 1, x: 0, y: 0 };
+const crewOf = (status, n) => Array.from({ length: n }, (_, i) => ({ address: "t" + i, status, away: false, since: null }));
+const placeOf = status => Object.keys(m.places).find(k => m.places[k].states.includes(status));
+
+test("each state has exactly one place, and the place tells what the person must do", () => {
+  for (const status of Object.keys(m.labels)) assert.equal(Object.values(m.places).filter(p => p.states.includes(status)).length, 1, status);
+  assert.equal(placeOf("working"), "pier");
+  assert.equal(placeOf("blocked"), "tower"); assert.equal(placeOf("error"), "tower");
+  assert.equal(placeOf("done"), "boat"); assert.equal(placeOf("idle"), "ship");
+});
+test("a terminal error wins over the agent's own status, so failures are never hidden", () => {
+  assert.equal(m.collect([agent("t1", "idle")], [live("t1", "error")])[0].status, "error");
+});
+test("dead terminals and unknown statuses leave the harbor", () => {
+  assert.deepEqual(m.collect([agent("t1", "idle"), agent("t2", "odd")], [{ address: "t1", state: "exited" }]), []);
+});
+test("helpers show, at any depth, only when an agent started them", () => {
+  const crew = m.collect([agent("t1", "working")], [live("t1", "working"), live("t2", "idle", { parent: "t1" }),
+    live("t3", "blocked", { parent: "t2" }), live("t4", "idle"), live("t5", "idle", { parent: "t9" })]);
+  assert.deepEqual(crew.map(c => [c.address, c.pane]), [["t1", "pt1"], ["t2", null], ["t3", null]]);
+});
+test("a parent cycle ends", () => {
+  assert.deepEqual(m.collect([], [live("a", "idle", { parent: "b" }), live("b", "idle", { parent: "a" })]), []);
+});
+test("the space is named only for agents of other spaces", () => {
+  const label = (id, spaces) => m.collect([agent("t1", "idle", { space: id, pane_name: "A" })], [], spaces)[0].label;
+  assert.equal(label("a", two), "A");
+  assert.equal(label("b", two), "A \u00b7 space b");
+  assert.equal(label("gone", two), "A");
+  assert.equal(label("b", [space("a", false), space("b", false)]), "A");
+});
+test("other spaces fade, but never an agent that needs the person", () => {
+  const faded = (status, id) => m.collect([agent("t1", status, { space: id })], [], two)[0].faded;
+  for (const s of ["idle", "working", "done"]) { assert.equal(faded(s, "a"), false); assert.equal(faded(s, "b"), true, s); }
+  assert.equal(faded("blocked", "b"), false);
+  assert.equal(m.collect([agent("t1", "idle", { space: "b" })], [live("t1", "error")], two)[0].faded, false);
+});
+test("a helper belongs to the space of the agent that started it", () => {
+  const crew = m.collect([agent("t1", "working", { space: "b" })], [live("t1", "working"), live("t2", "idle", { parent: "t1", name: "h" })], two);
+  assert.equal(crew[1].label, "h \u00b7 space b");
+});
+test("a given name beats the live title, and empty titles fall back to the program", () => {
+  const name = (more, tab) => m.collect([agent("t1", "idle", { tab: "b1", program: { name: "Claude Code", key: "claude" }, ...more })], [],
+    [{ id: "s1", name: "work", active: true, tabs: [{ id: "b1", ...tab }] }])[0].name;
+  assert.equal(name({ title: "* Fixing tests" }, { named: true, name: "FIX-1024" }), "FIX-1024");
+  assert.equal(name({ title: "* Fixing tests" }, { named: false, name: "2" }), "Fixing tests");
+  for (const title of ["", undefined, "~/x", "me@host", "claude"]) assert.equal(name({ title }, { named: false, name: "2" }), "Claude Code");
+});
+
+const who = (address, status, since = null, away = false) => ({ address, status, since, away });
+test("the captain calls for the agent that has waited longest", () => {
+  const c = m.captain([who("t1", "working", 1), who("t2", "blocked", 50), who("t3", "blocked", 20), who("t4", "blocked")]);
+  assert.equal(c.mood, "blocked"); assert.equal(c.target.address, "t3");
+});
+test("blocked is louder than error, and error louder than everything else", () => {
+  assert.equal(m.captain([who("t1", "error", 1), who("t2", "blocked", 9)]).target.address, "t2");
+  const c = m.captain([who("t1", "working", 1), who("t2", "error", 9), who("t3", "done", 2)]);
+  assert.equal(c.mood, "error"); assert.equal(c.target.address, "t2");
+});
+test("with nobody waiting, the captain points at the newest result", () => {
+  const c = m.captain([who("t1", "done", 5), who("t2", "done", 9), who("t3", "done"), who("t4", "working", 99)]);
+  assert.equal(c.mood, "working"); assert.equal(c.target.address, "t2");
+});
+test("the captain rests without crew or work, and has nowhere to go", () => {
+  for (const crew of [[], [who("t1", "idle", 3)]]) assert.deepEqual(m.captain(crew), { mood: "resting", target: null });
+});
+
+test("a full place keeps the ones that matter: urgent, then this space, then longest waiting", () => {
+  const crew = [who("e", "error", 1), ...Array.from({ length: 5 }, (_, i) => who("b" + i, "blocked", 100 - i)), who("far", "blocked", 1, true)];
+  const { placed, extra } = m.arrange(crew, one);
+  assert.equal(extra.tower, 1);
+  assert.ok(!placed.some(p => p.agent.address === "e"));
+  const front = placed.filter(p => p.foot === Math.max(...placed.map(q => q.foot))).sort((a, b) => a.x - b.x);
+  assert.deepEqual(front.map(p => p.agent.address), ["b4", "b3", "b2"]);
+});
+test("the whole scene stays visible and centred in wide and tall blocks", () => {
+  for (const [w, h] of [[2000, 400], [300, 900], [1244, 605], [832, 288]]) {
+    const b = m.place(m.fit(w, h), { x: m.scene.left, y: 0, w: m.scene.width, h: m.scene.height });
+    assert.ok(b.x >= -1e-6 && b.y >= -1e-6 && Math.abs(2 * b.x + b.w - w) < 1e-6 && Math.abs(2 * b.y + b.h - h) < 1e-6);
+  }
+});
+test("the picture fills the block in the usual sizes, so no dark bands show", () => {
+  for (const [w, h] of [[1244, 247], [1244, 400], [1244, 605], [1500, 250]]) {
+    const b = m.place(m.fit(w, h), m.picture);
+    assert.ok(b.x <= 0 && b.y <= 0 && b.x + b.w >= w && b.y + b.h >= h, `${w} x ${h}`);
+  }
+});
+test("one agent's feet land on the floor whatever the scale", () => {
+  const frame = { scale: 2, x: 10, y: 20 };
+  for (const status of Object.keys(m.labels)) {
+    const p = m.places[placeOf(status)], [q] = m.arrange(crewOf(status, 1), frame).placed;
+    if (p.seats) continue;
+    const k = 2 * (p.size ?? 1), floor = p.sit ? m.arrange(crewOf(status, 1), one).placed[0].foot : p.foot;
+    assert.ok(Math.abs(q.x + m.sprite.anchor[0] * k - (10 + p.solo * 2)) < 1e-6);
+    assert.ok(Math.abs(q.y + m.sprite.anchor[1] * k - (20 + floor * 2)) < 1e-6);
+  }
+});
+test("every group size stays inside the scene, in distinct spots, and overflow is counted", () => {
+  for (const status of Object.keys(m.labels)) for (let n = 1; n <= 9; n++) {
+    const { placed, extra } = m.arrange(crewOf(status, n), one);
+    assert.equal(placed.length + extra[placeOf(status)], n);
+    assert.equal(placed.length, Math.min(n, m.maxShown));
+    assert.equal(new Set(placed.map(p => p.x + "," + p.y)).size, placed.length);
+    for (const p of placed) assert.ok(p.x >= m.scene.left && p.y >= 0 && p.x + p.w <= 512 && p.y + p.h <= 288, `${status} ${n}: ${p.x + p.w}`);
+  }
+});
+test("nobody stands on the captain's platform", () => {
+  const boss = m.stand(one, m.captainSpot.x, m.captainSpot.foot);
+  for (const status of Object.keys(m.labels)) for (let n = 1; n <= 6; n++)
+    for (const p of m.arrange(crewOf(status, n), one).placed) assert.ok(p.x > boss.x + boss.w || p.x + p.w < boss.x || p.y + p.h < boss.y, `${status} ${n}`);
+});
+test("front row is drawn last so it overlaps the back row", () => {
+  const feet = m.arrange(crewOf("done", 6), one).placed.map(p => p.foot);
+  assert.deepEqual(feet, [...feet].sort((a, b) => a - b)); assert.notEqual(feet[0], feet[5]);
+});
+const tagged = Object.keys(m.labels).filter(s => s !== "idle");
+const tagsAt = (w, h, crew) => { const f = m.fit(w, h); const { placed, extra } = m.arrange(crew, f); return m.tags(placed, f, w, h, extra); };
+const onTower = status => placeOf(status) === "tower";
+test("every agent in a group of up to three is named inside the block", () => {
+  for (const h of [260, 410, 440, 900]) for (const status of tagged) for (const n of [1, 2, 3]) {
+    if (onTower(status) && n > 2) continue; // two names and a number
+    const list = tagsAt(1244, h, crewOf(status, n));
+    assert.deepEqual(list.flatMap(g => g.agents.map(a => a.address)).sort(), crewOf(status, n).map(a => a.address));
+    for (const g of list) assert.ok(g.x >= 0 && g.width > 0 && g.x + g.width <= 1244 && g.y + g.agents.length * 17 <= h, `${status} ${n} at ${h}`);
+  }
+});
+test("a crowd of four to six is still fully named, inside the block", () => {
+  for (const h of [209, 260, 410]) for (const status of tagged) for (const n of [4, 5, 6]) {
+    if (onTower(status)) continue;
+    if (h === 410 && !m.places[placeOf(status)].seats) continue; // no sea beside the scene
+    const list = tagsAt(1244, h, crewOf(status, n));
+    assert.deepEqual(list.flatMap(g => g.agents.map(a => a.address)).sort(), crewOf(status, n).map(a => a.address), `${status} ${n} at ${h}`);
+    for (const g of list) assert.ok(g.x >= 0 && g.x + g.width <= 1244 && g.y >= 0 && g.y + g.agents.length * 17 <= h, `${status} ${n} at ${h}`);
+  }
+});
+test("names of the tower and the boat never cover each other", () => {
+  for (const h of [209, 247, 260]) for (let n = 1; n <= 8; n++) for (let k = 2; k <= 6; k++) {
+    const boxes = tagsAt(1244, h, [...crewOf("blocked", n), ...crewOf("done", k).map(a => ({ ...a, address: "i" + a.address }))]);
+    const [tower, boat] = [boxes.filter(b => b.agents[0].status === "blocked"), boxes.filter(b => b.agents[0].status === "done")];
+    assert.equal(boat.flatMap(b => b.agents).length, k);
+    for (const a of tower) for (const b of boat) assert.ok(a.x + a.width <= b.x || a.y + a.agents.length * 17 <= b.y, `${n} and ${k} at ${h}`);
+  }
+});
+test("the tower names the two most urgent agents and counts everyone else", () => {
+  const crew = [who("e", "error", 1), who("new", "blocked", 90), who("old", "blocked", 10), who("mid", "blocked", 50)];
+  for (const h of [209, 247, 410, 900]) {
+    const [tag, ...others] = tagsAt(1244, h, crew); assert.deepEqual(others, []);
+    assert.deepEqual([tag.agents.map(a => a.address), tag.more], [["old", "mid"], 2], `at ${h}`);
+    assert.ok(tag.y + 2 * 17 <= h);
+  }
+  const six = [30, 10, 60, 20, 50, 40].map(since => who("s" + since, "blocked", since)); // two rows: the leftmost is not the most urgent
+  assert.deepEqual(tagsAt(1244, 247, six)[0].agents.map(a => a.address), ["s10", "s20"]);
+  for (const n of [3, 6, 7, 11]) { const [tag] = tagsAt(1244, 247, crewOf("blocked", n)); assert.equal(tag.agents.length + tag.more, n, "nobody is lost"); }
+  for (const n of [1, 2]) for (const tag of tagsAt(1244, 247, crewOf("blocked", n))) assert.ok(!tag.more);
+  assert.equal(tagsAt(1244, 247, crewOf("done", 3)).flatMap(g => g.agents).length, 3);
+});
+test("names give way when the harbor is tiny or there is no sea beside a crowd", () => {
+  assert.deepEqual(tagsAt(1244, 150, crewOf("done", 1)), []);
+  assert.deepEqual(tagsAt(700, 390, crewOf("done", 4)), []);
+});
+
+const seats = (...panes) => panes.map(p => ({ address: "t" + p, pane: p, status: "idle" }));
+test("five agents get five different members, and twins start at the sixth", () => {
+  const five = m.cast(seats("1", "2", "3", "4", "5")).crew;
+  assert.equal(new Set(five.map(a => a.who)).size, 5);
+  const ten = m.cast(seats(..."abcdefghij")).crew;
+  for (const k of Object.keys(m.members)) assert.equal(ten.filter(a => a.who === k).length, 2, k);
+  assert.equal(new Set(ten.map(a => a.whoName)).size, 10);
+});
+test("a pane keeps its member when others come, go, or the app restarts", () => {
+  const first = m.cast(seats("1", "2", "3"));
+  const kept = Object.fromEntries(first.crew.map(a => [a.pane, a.who]));
+  const restart = JSON.parse(JSON.stringify(first.saved));
+  assert.equal(m.cast(seats("3"), restart).crew[0].who, kept["3"]);
+  const away = m.cast(seats("9", "3"), restart);
+  assert.equal(away.crew[1].who, kept["3"]);
+  assert.equal(m.cast(seats("1", "9", "3"), away.saved).crew[0].who, kept["1"]);
+});
+test("a newcomer gets the least used member, not one already on deck", () => {
+  const saved = { 1: "tobb", 2: "isolde", 3: "brine", 4: "nix" };
+  assert.equal(m.cast(seats("1", "2", "3", "4", "5"), saved).crew[4].who, "ladle");
+});
+test("broken or old saved data never breaks the harbor", () => {
+  for (const bad of ["wick", "", null, 7, "toString"]) assert.ok(Object.hasOwn(m.members, m.cast(seats("1"), { 1: bad }).crew[0].who), String(bad));
+  assert.deepEqual(m.cast([], {}), { crew: [], saved: {} });
+});
+test("helpers get a member but are not remembered, and the memory stays small", () => {
+  const helper = m.cast([{ address: "t9", pane: null, status: "idle" }]);
+  assert.ok(helper.crew[0].who); assert.deepEqual(helper.saved, {});
+  const old = Object.fromEntries(Array.from({ length: 300 }, (_, i) => ["old" + i, "nix"]));
+  const { saved } = m.cast(seats("new"), old);
+  assert.ok(Object.keys(saved).length <= 200 && saved.new);
+});
+test("every member's feet land on the floor, in every place and size, inside the scene", () => {
+  for (const who of Object.keys(m.members)) for (const status of Object.keys(m.labels)) for (let n = 1; n <= 6; n++)
+    for (const p of m.arrange(crewOf(status, n).map(a => ({ ...a, who })), one).placed) {
+      assert.ok(Math.abs(p.y + m.members[who].anchor[1] * p.h / 64 - p.foot) < 1e-6);
+      assert.ok(p.x >= m.scene.left && p.x + p.w <= 512 && p.y >= 0 && p.y + p.h <= 288, `${who} ${status} ${n}: ${p.x + p.w}`);
+    }
+});
+test("Nix is smaller than the grown-ups", () => {
+  const tall = who => m.arrange([{ address: "t1", status: "working", who }], one).placed[0].h;
+  assert.ok(tall("nix") < tall("tobb"));
+});
+
+const cast5 = Object.keys(m.members);
+const workers = (...names) => names.map((who, i) => ({ address: "w" + i, status: "working", away: false, since: i, who }));
+const spot = p => [p.x, p.y, p.w];
+test("a working pirate stands in the same spot, alone or with others", () => {
+  const all = m.arrange(workers(...cast5), one).placed;
+  for (const who of cast5) {
+    const alone = m.arrange(workers(who), one).placed[0];
+    assert.deepEqual(spot(alone), spot(all.find(p => p.agent.who === who)), who);
+  }
+});
+test("all five work side by side on the deck, with nobody behind another", () => {
+  const all = m.arrange(workers(...cast5), one).placed.sort((a, b) => a.centre - b.centre);
+  assert.equal(new Set(all.map(p => p.foot)).size, 1);
+  for (const p of all) assert.ok(p.centre - 24 >= 92 && p.centre + 24 <= 372, p.agent.who);
+  for (let i = 1; i < 5; i++) assert.ok(all[i].centre - all[i - 1].centre >= 64 * 0.8);
+});
+test("a twin stands behind and never takes or moves anyone's spot", () => {
+  for (const twin of cast5) {
+    const before = m.arrange(workers(...cast5), one).placed, after = m.arrange(workers(...cast5, twin), one).placed;
+    for (const p of before) assert.deepEqual(spot(after.find(q => q.agent.address === p.agent.address)), spot(p));
+    const extra = after.find(p => p.agent.address === "w5");
+    assert.ok(extra.foot < before[0].foot); assert.equal(after[0], extra);
+  }
+  assert.equal(new Set(m.arrange(workers(...Array(6).fill("nix")), one).placed.map(p => p.x)).size, 6);
+});
+test("names on the pier sit under their own pirate and never cover each other", () => {
+  for (const h of [209, 260, 410, 900]) for (const names of [["nix"], ["tobb", "isolde"], cast5, [...cast5, "brine"], Array(6).fill("ladle")]) {
+    const f = m.fit(1244, h), placed = m.arrange(workers(...names), f).placed, list = m.tags(placed, f, 1244, h);
+    for (const g of list) assert.ok(Math.abs(g.x + g.width / 2 - placed.find(p => p.agent === g.agents[0]).centre) < 1e-6);
+    for (const a of list) for (const b of list) if (a !== b)
+      assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + 17 <= b.y || b.y + 17 <= a.y, `${names} at ${h}`);
+  }
+});
+
+test("four in one place stand side by side, so nobody is hidden behind another", () => {
+  for (const status of ["blocked", "error", "done"]) {
+    const { placed } = m.arrange(crewOf(status, 4), one);
+    if (status !== "done") assert.equal(new Set(placed.map(p => p.foot)).size, 1, status); // the boat's edge is curved
+    const x = placed.map(p => p.x).sort((a, b) => a - b);
+    for (let i = 1; i < 4; i++) assert.ok(x[i] - x[i - 1] >= placed[0].w * 0.8, status);
+  }
+});
+test("the sidebar groups everyone by ship, what needs the person first, and loses nobody", () => {
+  const on = (home, address, status, since = null) => ({ ...who(address, status, since), home }), three = [space("a", false), space("b", true), space("c", false)];
+  const crew = [on("a", "t1", "idle"), on("a", "t2", "done"), on("a", "t3", "working"), on("c", "t4", "error"), on("c", "t5", "blocked"), on("c", "t6", "blocked", 5), on(null, "t7", "idle")];
+  const list = m.decks(crew, three);
+  assert.deepEqual(list.map(s => [s.id, s.members.map(a => a.address)]), [["c", ["t6", "t5", "t4"]], ["a", ["t3", "t2", "t1"]], ["b", []], [null, ["t7"]]]);
+  assert.deepEqual(list.map(s => s.active), [false, false, true, false]); assert.equal(list[0].name, "space c");
+  assert.deepEqual(m.decks(crew.filter(a => a.home === "a"), three).map(s => s.id), ["a", "b", "c"], "nobody calls: the order of the workspaces");
+  assert.equal(m.decks([on("c", "t1", "error")], three)[0].id, "c"); assert.deepEqual(m.decks([], []), []);
+});
+test("the captain's line says who needs the person, else what is going on and what is new", () => {
+  const line = (...s) => m.report(s.map((x, i) => who("t" + i, x)));
+  assert.equal(line("blocked", "working"), "1 needs you");
+  assert.equal(line("blocked", "error", "idle"), "2 need you");
+  assert.equal(line("working", "working", "idle"), "2 working"); assert.equal(line("working", "done", "done"), "1 working \u00b7 2 new results");
+  assert.equal(line("blocked", "done"), "1 needs you");
+  assert.equal(line("idle", "done"), "1 new result"); assert.equal(line("idle", "idle"), "All resting");
+  assert.equal(line(), "Waiting for a crew");
+});
+test("waiting time is short to read, also at the edges", () => {
+  const min = 60000;
+  assert.deepEqual([-5, 0, min - 1, min, 59 * min, 60 * min, 23 * 60 * min, 24 * 60 * min].map(m.age), ["<1m", "<1m", "<1m", "1m", "59m", "1h", "23h", "1d"]);
+});
+test("a card knows its space and whether it is the open one", () => {
+  const [a, b] = m.collect([agent("t1", "idle", { space: "a", focused: true }), agent("t2", "idle", { space: "gone" })], [], two);
+  assert.equal(a.space, "space a"); assert.equal(a.focused, true);
+  assert.equal(b.space, null); assert.equal(b.focused, false);
+});
+
+test("a helper never takes the plain name of a real tab", () => {
+  const { crew } = m.cast([{ address: "t1", pane: null, status: "idle" }, ...seats("2", "3", "4", "5", "6")], { 2: "tobb" });
+  assert.equal(crew.find(a => a.pane === "2").whoName, "Tobb");
+  const real = crew.filter(a => a.pane).map(a => a.whoName);
+  assert.ok(real.every(n => !/\d$/.test(n)), real.join());
+  assert.match(crew[0].whoName, / 2$/); assert.equal(crew[0].address, "t1");
+});
+
+const box = (address, place) => ({ agent: { address }, place });
+const was = (...list) => new Map(list.map(p => [p.agent.address, p]));
+test("changing place starts the mist, changing only the state does not", () => {
+  const old = box("t1", "pier");
+  const moves = m.track(was(old), [box("t1", "tower")], new Map(), 1000);
+  assert.deepEqual(moves.get("t1"), { from: old, at: 1000 });
+  assert.equal(m.track(was(box("t1", "boat")), [box("t1", "boat")], new Map(), 1000).size, 0);
+  assert.equal(m.track(new Map(), [box("t1", "boat")], new Map(), 1000).size, 0);
+});
+test("the mist ends by itself, and leaves with its agent", () => {
+  const moves = new Map([["t1", { from: box("t1", "pier"), at: 0 }]]), here = [box("t1", "tower")];
+  assert.equal(m.track(was(...here), here, moves, m.mistEnd - 1).size, 1);
+  assert.equal(m.track(was(...here), here, moves, m.mistEnd).size, 0);
+  assert.equal(m.track(was(...here), [], moves, 10).size, 0);
+});
+test("a second change while vanishing goes straight to the newest place", () => {
+  const start = box("t1", "pier"), moves = new Map([["t1", { from: start, at: 0 }]]), tower = was(box("t1", "tower"));
+  assert.deepEqual(m.track(tower, [box("t1", "boat")], moves, 200).get("t1"), { from: start, at: 0 });
+  assert.equal(m.track(tower, [box("t1", "pier")], moves, 200).size, 0);
+  assert.equal(m.track(tower, [box("t1", "boat")], moves, 600).get("t1").from.place, "tower");
+});
+test("the old ghost is gone before the new one shows, so nobody is ever seen twice", () => {
+  for (let t = 0; t < m.mistEnd; t += 10) { const s = m.mistAt(t); assert.ok(!(s.old && s.fresh), String(t)); }
+  assert.deepEqual([m.mistAt(0).old, m.mistAt(m.mistEnd - 1).fresh, m.mistAt(m.mistEnd - 1).to], [1, 1, 0]);
+  assert.equal(m.mistAt(m.mistEnd), null); assert.equal(m.mistAt(-5).old, 1);
+});
+
+test("the ship's lights stay in the side sea, away from the captain and the crew", () => {
+  const wreck = m.lamps.filter(([x]) => x < 0), pier = m.lamps.filter(([x]) => x >= 0);
+  assert.equal(wreck.length, 3); assert.equal(pier.length, 4);
+  for (const [x, y, r] of wreck) assert.ok(x + r <= 0 && x - r >= -512 && y + r <= 288);
+  for (const [x, , r] of pier) assert.ok(x - r >= 82 && x + r <= 384);
+});
+
+test("only working pirates with a work animation play it, and every picture exists", () => {
+  assert.equal(m.look("tobb", "pier").file, "tobb-fire.webp");
+  for (const place of ["tower", "boat", undefined]) assert.deepEqual(m.look("tobb", place), { file: "tobb.png", wide: 1 });
+  assert.deepEqual(m.look("maren"), { file: "maren.png", wide: 1 });
+  for (const who of [...Object.keys(m.members), "maren"]) for (const place of Object.keys(m.places))
+    assert.ok(existsSync(new URL("./herdr/mods/drowned-bells/assets/" + m.look(who, place).file, import.meta.url)), who);
+});
+test("cannon smoke never reaches the next pirate", () => {
+  const placed = m.arrange(workers("tobb", "isolde"), one).placed, of = who => placed.find(p => p.agent.who === who);
+  const isoldeStarts = of("isolde").x + of("isolde").w * 13 / 64; // first drawn column of isolde.png
+  assert.ok(of("tobb").x + of("tobb").w * m.look("tobb", "pier").wide <= isoldeStarts);
+});
+
+const resting = (...names) => workers(...names).map(a => ({ ...a, status: "idle" }));
+test("resting pirates keep their own spot on the ship, and Nix keeps lookout above everyone", () => {
+  const all = m.arrange(resting(...cast5), one).placed;
+  for (const who of cast5) {
+    const alone = m.arrange(resting(who), one).placed[0];
+    assert.equal(alone.place, "ship"); assert.deepEqual(spot(alone), spot(all.find(p => p.agent.who === who)), who);
+  }
+  const nix = all.find(p => p.agent.who === "nix");
+  for (const p of all) if (p !== nix) assert.ok(nix.foot < p.y, p.agent.who);
+  const deck = all.filter(p => p !== nix).sort((a, b) => a.centre - b.centre);
+  for (let i = 1; i < deck.length; i++) assert.ok(deck[i].centre - deck[i - 1].centre >= 64 * 0.72);
+});
+test("every ship spot has the rail or the nest in front of the feet", () => {
+  const b = m.shipFront;
+  for (const s of [...m.places.ship.seats.front, ...m.places.ship.seats.back]) assert.ok(s[0] > b.x && s[0] < b.x + b.w && s[1] > b.y && s[1] < b.y + b.h, String(s));
+});
+test("resting pirates have no name tag, and the others keep theirs", () => {
+  const crew = [...resting(...cast5), ...["working", "done", "blocked", "error"].map((status, i) => ({ address: "n" + i, status, who: "tobb", away: false, since: i }))];
+  for (const h of [209, 260, 605]) assert.deepEqual(tagsAt(1244, h, crew).flatMap(g => g.agents.map(a => a.address)).sort(), ["n0", "n1", "n2", "n3"]);
+});
+test("a twin on the ship is drawn first, so it never covers anyone", () => {
+  for (const twin of cast5) assert.equal(m.arrange(resting(...cast5, twin), one).placed[0].agent.address, "w5", twin);
+});
+
+const named = (status, ...labels) => cast5.slice(0, labels.length).map((who, i) => ({ address: "w" + i, status, away: false, since: i, who, label: labels[i] }));
+const long = "customer_account.go Kafka KYB status";
+test("long names take free room, but never another name's", () => {
+  for (const [w, h] of [[1244, 209], [1244, 247], [1244, 605]]) for (const status of ["working"])
+    for (const labels of [[long, long, long, long, long], ["a", long, "a", long, "a"], [long, "a", long, "a", long]]) {
+      const f = m.fit(w, h), placed = m.arrange(named(status, ...labels), f).placed, list = m.tags(placed, f, w, h);
+      for (const a of list) {
+        const feet = placed.find(p => p.agent === a.agents[0]).centre;
+        assert.ok(a.x >= 2 && a.x + a.width <= w - 2 && a.x <= feet && a.x + a.width >= feet, `${status} at ${h}`);
+        for (const b of list) if (a !== b) assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y !== b.y, `${status} at ${h}`);
+      }
+    }
+});
+test("two usual tab names side by side are not cut in a short panel", () => {
+  const f = m.fit(1244, 247), crew = named("working", "Eldritch-herdr layout", "FIX-1034 checkout-ui");
+  const list = m.tags(m.arrange(crew, f).placed, f, 1244, 247);
+  for (const g of list) assert.ok(g.width >= g.agents[0].label.length * 6, g.agents[0].label);
+});
+test("on the boat the near side hides the legs of everyone in front, and nothing above them", () => {
+  const b = m.boatFront, file = fileURLToPath(new URL("./herdr/mods/drowned-bells/assets/boat-front.png", import.meta.url));
+  const raw = execFileSync("ffmpeg", ["-v", "error", "-i", file, "-f", "rawvideo", "-pix_fmt", "rgba", "-"]);
+  assert.equal(raw.length, b.w * 2 * b.h * 2 * 4);
+  const solid = (x, y) => raw[(Math.floor((y - b.y) * 2) * b.w * 2 + Math.floor((x - b.x) * 2)) * 4 + 3] > 0;
+  for (const who of cast5) for (let n = 1; n <= 4; n++) for (const p of m.arrange(crewOf("done", n).map(a => ({ ...a, who })), one).placed) {
+    const x = p.x + p.w * m.members[who].anchor[0] / 64;
+    let rim = p.foot; while (solid(x, rim - 0.5)) rim -= 0.5;
+    const hidden = (p.foot - rim) / p.h;
+    assert.ok(hidden > 0.2 && hidden < 0.36, `${who} ${n}: ${hidden}`);
+    assert.ok(solid(x, p.y + p.h), `${who} ${n}: feet below the boat`);
+  }
+});
+test("names on the boat never cover a pirate", () => {
+  for (const h of [209, 260, 410]) for (let n = 2; n <= 3; n++) {
+    const f = m.fit(1244, h), placed = m.arrange(named("done", ...Array(n).fill("FIX-1024")), f).placed, list = m.tags(placed, f, 1244, h);
+    assert.equal(list.flatMap(g => g.agents).length, n);
+    for (const g of list) for (const p of placed) assert.ok(g.x >= p.x + p.w || g.y >= p.y + p.h * 0.7, `${n} at ${h}`); // the legs are hidden anyway
+  }
+  const f = m.fit(700, 390), crew = named("done", "a", "b");
+  assert.equal(m.tags(m.arrange(crew, f).placed, f, 700, 390).flatMap(g => g.agents).length, 2);
+});
+test("a second row on the boat is drawn behind the first", () => {
+  for (const n of [5, 6]) assert.deepEqual(m.arrange(crewOf("done", n), one).placed.slice(0, n - 3).map(p => p.agent.address).sort(), ["t3", "t4", "t5"].slice(0, n - 3));
+});
+test("on the boat everyone fits under the roof", () => {
+  const roof = 207; // underside of the roof in harbor.png
+  for (const who of cast5) for (let n = 1; n <= 4; n++)
+    for (const p of m.arrange(crewOf("done", n).map(a => ({ ...a, who })), one).placed) assert.ok(p.y + p.h * 2 / 64 >= roof, `${who} ${n}: ${p.y}`);
+});
+
+test("a work animation is shown in its true shape, and keeps moving", () => {
+  assert.equal(m.look("nix", "pier").file, "nix-scrub.webp"); assert.equal(m.look("nix", "ship").file, "nix.png");
+  for (const { file, wide } of Object.values(m.acts)) {
+    const b = readFileSync(new URL("./herdr/mods/drowned-bells/assets/" + file, import.meta.url));
+    const size = at => b.readUIntLE(at, 3) + 1;
+    assert.equal(b.toString("latin1", 12, 16), "VP8X", file); assert.ok(b[20] & 2, file + " is not animated");
+    assert.equal(size(24) / size(27), wide, file);
+  }
+});
+test("Nix scrubs on the deck, not past its end", () => {
+  const [p] = m.arrange(workers("nix"), one).placed;
+  assert.ok(p.x + p.w * m.look("nix", "pier").wide <= 372);
+});
+
+test("the captain shouts exactly while someone needs the person, and the pictures fit the box", () => {
+  const pose = (...s) => m.captainLook(m.captain(s.map((x, i) => who("t" + i, x))).mood);
+  assert.equal(pose("working", "blocked", "error"), "maren-shout-blocked.webp"); assert.equal(pose("done", "error"), "maren-shout-error.webp");
+  for (const calm of [[], ["idle"], ["done"], ["working", "done"]]) assert.equal(pose(...calm), "maren-watch.webp", calm.join());
+  const b = m.captainBox(one);
+  for (const mood of ["blocked", "error", "resting"]) {
+    const file = readFileSync(new URL("./herdr/mods/drowned-bells/assets/" + m.captainLook(mood), import.meta.url));
+    assert.ok(file[20] & 2, mood); assert.equal((file.readUIntLE(24, 3) + 1) / (file.readUIntLE(27, 3) + 1), b.w / b.h, mood);
+  }
+});
+test("the captain with the raised staff stands on the small pier and reaches nobody", () => {
+  const b = m.captainBox(one), feet = m.stand(one, m.captainSpot.x, m.captainSpot.foot);
+  assert.equal(b.y + 84, m.captainSpot.foot); assert.equal(b.x + 6, feet.x);
+  for (const n of cast5) { const [p] = m.arrange(workers(n), one).placed; assert.ok(p.x >= b.x + b.w, n); }
+});
+
+test("cards move only while working, with the same animation as on the pier", () => {
+  for (const who of cast5) {
+    assert.deepEqual(m.portrait(who, "working"), m.look(who, "pier"), who);
+    for (const status of ["blocked", "error", "done", "idle"]) assert.equal(m.portrait(who, status).file, `${who}.png`, who);
+  }
+  assert.equal(m.portrait("nix", "working").file, "nix-scrub.webp"); assert.equal(m.portrait("tobb", "working").file, "tobb-fire.webp");
+});
+
+test("the crew wears night colors, and the ghost light in the eyes stays at full strength", { skip: !!process.env.MODEL }, () => {
+  const pixels = path => execFileSync("ffmpeg", ["-v", "error", "-i", fileURLToPath(new URL(path, import.meta.url)), "-f", "rawvideo", "-pix_fmt", "rgba", "-"], { maxBuffer: 1 << 26 });
+  for (const who of ["maren", ...cast5]) {
+    const now = pixels(`./herdr/mods/drowned-bells/assets/${who}.png`), before = pixels(`./bright/${who}.png`);
+    assert.equal(now.length, before.length, who);
+    let light = 0, was = 0, glow = 0;
+    for (let i = 0; i < now.length; i += 4) {
+      assert.equal(now[i + 3], before[i + 3], who);
+      if (!before[i + 3]) continue;
+      const [r, g, b] = before.subarray(i, i + 3);
+      if (g - r > 70 && b - r > 50 && 0.3 * r + 0.59 * g + 0.11 * b > 111) { glow++; assert.deepEqual([...now.subarray(i, i + 3)], [r, g, b], who); continue; }
+      light += now[i] + now[i + 1] + now[i + 2]; was += r + g + b;
+    }
+    assert.ok(light < was * 0.9, `${who}: ${light / was}`); assert.ok(glow > 0, who);
+  }
+});
+
+test("the captain's card shows the same mood as the harbor, in the same shape and speed", () => {
+  for (const mood of ["blocked", "error", "working", "resting"]) {
+    assert.equal(m.captainCard(mood), `card-${m.captainLook(mood)}`);
+    const [harbor, card] = [m.captainLook(mood), m.captainCard(mood)].map(f => execFileSync("webpmux", ["-info", fileURLToPath(new URL("./herdr/mods/drowned-bells/assets/" + f, import.meta.url))]).toString());
+    const shape = s => [s.match(/Canvas size: .*/)[0], [...s.matchAll(/^\s*\d+:\s+(?:\S+\s+){5}(\d+)/gm)].reduce((sum, r) => sum + Number(r[1]), 0)];
+    assert.ok(shape(card)[1] > 0); assert.deepEqual(shape(card), shape(harbor), mood);
+    for (const sail of m.sails) {
+      const file = m.captainCard(mood, sail); assert.equal(file, sail === "grey" ? m.captainCard(mood) : `card-${sail}-${m.captainLook(mood)}`);
+      assert.deepEqual(shape(execFileSync("webpmux", ["-info", fileURLToPath(new URL("./herdr/mods/drowned-bells/assets/" + file, import.meta.url))]).toString()), shape(harbor), file);
+    }
+  }
+});
+
+const ids = map => [...map.keys()].sort();
+const crewNow = (...names) => names.map(address => ({ address }));
+test("a pirate sinks when the agent is gone, and only then", () => {
+  const drawn = was(box("t1", "pier"), box("t2", "ship"), box("t3", "boat"));
+  assert.deepEqual(ids(m.lost(drawn, crewNow("t1", "t2", "t3"), new Map(), 5)), []);
+  assert.deepEqual(ids(m.lost(drawn, crewNow("t2"), new Map(), 5)), ["t1", "t3"]);
+  assert.deepEqual(m.lost(drawn, crewNow("t2", "t3"), new Map(), 5).get("t1"), { from: drawn.get("t1"), at: 5 });
+  assert.deepEqual(ids(m.lost(new Map(), crewNow("t1"), new Map(), 5)), []);
+});
+test("giving up a spot in a full harbor is not sinking", () => {
+  const crew = crewOf("blocked", 9), { placed } = m.arrange(crew, one);
+  assert.ok(placed.length < crew.length);
+  const drawn = new Map(crew.map(a => [a.address, { agent: a, place: "tower" }]));
+  assert.equal(m.lost(drawn, crew, new Map(), 5).size, 0);
+});
+test("the sinking runs once, ends by itself, and stops when the agent is back", () => {
+  const sinks = m.lost(was(box("t1", "pier")), [], new Map(), 1000);
+  assert.equal(m.lost(new Map(), [], sinks, 1500).get("t1"), sinks.get("t1"));
+  assert.equal(m.lost(new Map(), [], sinks, 1000 + m.sinkEnd - 1).size, 1); assert.equal(m.lost(new Map(), [], sinks, 1000 + m.sinkEnd).size, 0);
+  assert.equal(m.lost(new Map(), crewNow("t1"), sinks, 1500).size, 0);
+});
+test("a sinking pirate starts whole and dry, only goes down, and leaves nothing behind", () => {
+  const s = m.sinking, last = s.at(-1);
+  assert.deepEqual(m.sinkAt(0), { at: 0, down: 0, show: 1, water: 0, rise: 0 }); assert.deepEqual([last.down, last.show, last.water], [1, 0, 0]);
+  for (let i = 1; i < s.length; i++) assert.ok(s[i].at > s[i - 1].at && s[i].down >= s[i - 1].down && s[i].show <= s[i - 1].show);
+  assert.ok(m.sinkEnd - last.at >= 500); assert.equal(m.sinkAt(m.sinkEnd), null); assert.equal(m.sinkAt(-5).down, 0);
+});
+test("the water moves at the feet, or at the edge that hides the legs", () => {
+  const b = { x: 10, y: 100, w: 40, h: 40 }, at = place => { const w = m.waterBox({ ...b, place }); return w.y + w.h * 0.7; };
+  assert.ok(at("pier") > b.y + b.h * 0.9 && at("tower") <= b.y + b.h); for (const p of ["ship", "boat"]) assert.ok(at(p) < b.y + b.h * 0.8);
+  for (const f of ["ripple.webp", "bubbles.png"]) assert.ok(existsSync(new URL("./herdr/mods/drowned-bells/assets/" + f, import.meta.url)));
+});
+
+test("the moving water covers the line where the ship is cut off, and really moves", () => {
+  const w = m.onShip(m.bigBerth, m.parts.wake), line = m.shipDeck.y + m.shipDeck.h;
+  assert.ok(w.y < line - 4 && w.y + w.h > line + 4 && w.x <= m.shipFront.x && w.x + w.w <= 0 && w.y + w.h <= m.scene.height);
+  for (const [f, shape] of [["wake.webp", w.w / w.h], ["ripple.webp", 2]]) {
+    const b = readFileSync(new URL("./herdr/mods/drowned-bells/assets/" + f, import.meta.url));
+    assert.ok(b[20] & 2, f); assert.equal((b.readUIntLE(24, 3) + 1) / (b.readUIntLE(27, 3) + 1), shape, f);
+  }
+});
+test("the whole ship, its lights and its crew fit in the part that sinks", () => {
+  const d = m.shipDeck, f = m.shipFront;
+  assert.ok(f.x >= d.x && f.y >= d.y && f.x + f.w <= d.x + d.w && f.y + f.h <= d.y + d.h);
+  for (const [x, y, r] of m.lamps.filter(([x]) => x < 0)) assert.ok(x - r >= d.x && x + r <= d.x + d.w && y + r <= d.y + d.h);
+  for (const who of cast5) for (const p of m.arrange(resting(who, who), one).placed) assert.ok(p.x >= d.x && p.y >= d.y && p.x + p.w <= d.x + d.w, who);
+});
+test("sea, ship and water together are the harbor as it was", { skip: !!process.env.MODEL }, () => {
+  const art = name => fileURLToPath(new URL("./herdr/mods/drowned-bells/assets/" + name, import.meta.url)), p = m.picture;
+  const raw = args => execFileSync("ffmpeg", ["-v", "error", ...args, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { maxBuffer: 1 << 27 });
+  const at = b => `${(b.x - p.x) * 2}:${(b.y - p.y) * 2}`;
+  const now = raw(["-i", art("sea.png"), "-i", art("ship.png"), "-i", art("ship-water.png"), "-i", art("ship-front.png"), "-filter_complex",
+    `[0][1]overlay=${at(m.shipDeck)}:format=gbrp[a];[a][3]overlay=${at(m.shipFront)}:format=gbrp[b];[b][2]overlay=${at(m.shipWater)}:format=gbrp`]);
+  assert.ok(now.equals(raw(["-i", art("harbor.png")])));
+});
+
+const harbor3 = [space("a", true), space("b", false), space("c", false)];
+const at3 = (home, status, i, who = "tobb") => ({ address: home + i, status, who, home, away: home !== "a", since: i, label: home + i });
+const wideFrame = m.fit(1244, 247);
+test("idle pirates rest on their own workspace's ship, and the shared places stay shared", () => {
+  const crew = ["a", "b", "c"].flatMap(h => ["idle", "working", "blocked", "done"].map((s, i) => at3(h, s, i)));
+  const near = m.arrange(crew, wideFrame).placed, { ships } = m.fleet(harbor3, crew, m.ports(wideFrame, 1244)), far = m.farCrew(ships, wideFrame);
+  assert.deepEqual(near.filter(p => p.place === "ship").map(p => p.agent.home), ["a"]);
+  for (const place of ["pier", "tower", "boat"]) assert.deepEqual(near.filter(p => p.place === place).map(p => p.agent.home).sort(), ["a", "b", "c"], place);
+  assert.deepEqual(far.map(p => [p.place, p.agent.home]), [["far-0", "b"], ["far-1", "c"]]);
+  const seen = [...near, ...far].map(p => p.agent.address); assert.equal(new Set(seen).size, crew.length); assert.equal(seen.length, crew.length);
+});
+test("agents carry the id of their workspace, helpers too", () => {
+  const list = m.collect([agent("t1", "idle", { space: "a" }), agent("t2", "working", { space: "b" })], [live("t1", "idle"), live("t2", "working"), live("t3", "working", { parent: "t2" })], two);
+  assert.deepEqual(list.map(a => [a.address, a.home, a.away]), [["t1", "a", false], ["t2", "b", true], ["t3", "b", true]]);
+});
+test("every other workspace has a ship or a name, also without agents", () => {
+  const six = ["a", "b", "c", "d", "e", "f"].map((id, i) => space(id, i === 2));
+  for (const [w, h] of [[1244, 247], [1244, 150], [900, 300], [500, 900], [1244, 410]]) {
+    const { ships, rest } = m.fleet(six, [], m.ports(m.fit(w, h), w, false, 5));
+    assert.deepEqual([...ships, ...rest].map(s => s.id), ["a", "b", "d", "e", "f"], `${w}x${h}`);
+    for (const s of ships) { const b = m.farBox(m.fit(w, h), s.port); assert.ok(b.x >= 0 && b.x + b.w <= w, `${w}x${h}`); }
+  }
+  assert.equal(m.ports(wideFrame, 1244).length, 3); assert.equal(m.ports(m.fit(800, 500), 800).length, 0);
+  assert.deepEqual(m.fleet([], [], []), { ships: [], rest: [] }); assert.deepEqual(m.fleet([space("a", false)], [], [{}]).ships, []);
+});
+test("small ships never touch the big ship, the tower, each other, or a long list of names", () => {
+  for (const [w, h] of [[1244, 247], [1300, 247], [1700, 247], [1244, 209]]) {
+    const f = m.fit(w, h), list = m.ports(f, w), box = p => [p.x, p.x + m.farShip.w * p.size];
+    for (const p of list) { const [l, r] = box(p); assert.ok(r <= m.shipDeck.x || l >= 500, `${w}x${h} ${l}`); for (const q of list) if (q !== p) { const [l2, r2] = box(q); assert.ok(r <= l2 || r2 <= l); } }
+    assert.ok(m.ports(f, w, true).every(p => p.x < 0));
+  }
+});
+test("a small ship tells who needs the person, who works, and what a click does", () => {
+  const of = (...states) => m.fleet(harbor3, states.map((s, i) => at3("b", s, i)), m.ports(wideFrame, 1244)).ships[0];
+  assert.deepEqual([of("idle").busy, of("working").busy, of("working").calls], [false, true, null]);
+  assert.equal(of("error", "blocked").calls, "blocked"); assert.equal(of("error").calls, "error");
+  assert.equal(of("working", "working", "idle").about, "space b \u00b7 2 working, 1 idle \u00b7 go there"); assert.equal(of().about, "space b \u00b7 no agents \u00b7 go there");
+});
+test("a workspace keeps its sail color, and new ones get a free color", () => {
+  const first = m.hoist(harbor3); assert.equal(new Set(first.sails.values()).size, 3);
+  const saved = JSON.parse(JSON.stringify(first.saved)), later = m.hoist([space("c", true), space("d", false), space("a", false)], saved);
+  assert.equal(later.sails.get("c"), first.sails.get("c")); assert.equal(later.sails.get("a"), first.sails.get("a"));
+  assert.equal(new Set(later.sails.values()).size, 3); assert.equal(later.saved.b, saved.b);
+  assert.ok(m.sails.includes(m.hoist([space("x", true)], { x: "pink" }).sails.get("x")));
+  for (const s of m.sails) for (const kind of ["ship", "far"]) assert.ok(existsSync(new URL(`./herdr/mods/drowned-bells/assets/${kind}-${s}.png`, import.meta.url)), s);
+});
+test("changing the workspace makes no mist, but coming home from the pier does", () => {
+  for (const [from, to] of [["ship", "far-0"], ["far-1", "ship"], ["far-1", "far-0"]]) assert.equal(m.track(was(box("t1", from)), [box("t1", to)], new Map(), 5).size, 0, from + to);
+  for (const [from, to] of [["pier", "far-0"], ["boat", "ship"], ["far-0", "tower"]]) assert.equal(m.track(was(box("t1", from)), [box("t1", to)], new Map(), 5).size, 1, from + to);
+});
+test("the captain stands at the front of the ship, in front of the crew and clear of it", () => {
+  const b = m.captainBox(one, m.captainDeck), d = m.shipDeck;
+  assert.ok(b.x >= d.x && b.x + b.w <= d.x + d.w && b.y >= 0); assert.ok(m.captainDeck.x < m.lamps.at(-1)[0] - 45);
+  for (const p of m.arrange(resting(...cast5), one).placed) assert.ok(p.y + p.h < b.y || p.x + p.w * 0.85 <= b.x + b.w * 0.2, p.agent.who);
+});
+
+const berths = (...list) => new Map(list);
+const front = m.bigBerth, portside = m.farBerth({ x: -600, y: 96, size: 1 }), starboard = m.farBerth({ x: 640, y: 84, size: 1 });
+test("both pictures of a ship lie exactly where the still ship lies", () => {
+  assert.deepEqual(m.onShip(front, m.parts.big), m.shipDeck); assert.deepEqual(m.onShip(front, m.parts.bigFront), m.shipFront);
+  for (const size of [1, 0.75]) { const port = { x: -600, y: 96, size }; assert.deepEqual(m.onShip(m.farBerth(port), m.parts.far), m.farBox(one, port)); }
+});
+test("ships keep their place, and the two that change swap places", () => {
+  const list = ids => active => ids.map(id => space(id, id === active)), abc = list(["a", "b", "c"]);
+  const start = m.moorings(abc("a"), new Map(), 3); assert.deepEqual([...start], [["a", "big"], ["b", 0], ["c", 1]]);
+  const toC = m.moorings(abc("c"), start, 3); assert.deepEqual([toC.get("c"), toC.get("a"), toC.get("b")], ["big", 1, 0]);
+  const closed = m.moorings(list(["a", "c"])("a"), start, 3); assert.equal(closed.get("c"), 1);
+  const full = m.moorings(list(["d", "a", "b"])("b"), new Map([["a", "big"], ["b", 0], ["d", null]]), 1); assert.deepEqual([full.get("a"), full.get("d")], [0, null]);
+  assert.equal(m.moorings([space("a", false)], new Map(), 3).size, 0);
+});
+test("a switch sends both ships on their way, and nothing else moves", () => {
+  const was = berths(["a", front], ["b", portside], ["c", starboard]), now = berths(["a", portside], ["b", front], ["c", starboard]);
+  const out = m.voyages(was, now, new Map(), 100); assert.deepEqual(ids(out), ["a", "b"]);
+  assert.deepEqual([out.get("a").kind, out.get("a").from, out.get("a").to, out.get("a").at], ["move", front, portside, 100]);
+  assert.equal(m.voyages(now, now, out, 200).get("a"), out.get("a")); assert.equal(m.voyages(now, now, out, 100 + m.trips.move.over).size, 0);
+  assert.equal(m.voyages(null, now, new Map(), 5).size, 0);
+});
+test("a ship beyond the pier comes through the mist, never across the pier", () => {
+  const out = m.voyages(berths(["a", front], ["c", starboard]), berths(["a", starboard], ["c", front]), new Map(), 0);
+  assert.deepEqual([out.get("a").kind, out.get("c").kind], ["mist", "mist"]);
+  const png = readFileSync(new URL("./herdr/mods/drowned-bells/assets/fogbank.png", import.meta.url)); // as large as a ship, so it is never stretched
+  assert.equal(png.readUInt32BE(16) / png.readUInt32BE(20), m.parts.far.w / m.parts.far.h);
+});
+test("a closed workspace sinks after its crew, and the next ship waits until the front is free", () => {
+  const out = m.voyages(berths(["a", front], ["b", portside]), berths(["b", front]), new Map(), 0), sink = out.get("a"), next = out.get("b");
+  assert.equal(sink.kind, "sink"); assert.ok(sink.at >= 900); assert.ok(next.at + m.trips.move.go + m.sailTime > sink.at + m.depthTime, "they would lie on each other");
+  const small = m.voyages(berths(["a", front], ["b", portside]), berths(["a", front]), new Map(), 0); assert.deepEqual(ids(small), ["b"]); assert.equal(small.get("b").kind, "sink");
+});
+test("a new workspace rises, and one that only had a name comes out of the mist", () => {
+  const out = m.voyages(berths(["a", front], ["d", null]), berths(["a", front], ["b", portside], ["d", starboard]), new Map(), 0);
+  assert.deepEqual([...out].map(([id, t]) => [id, t.kind]), [["b", "rise"], ["d", "mist"]]);
+  assert.deepEqual([out.get("d").from, out.get("d").to], [null, starboard]);
+  const opened = m.voyages(berths(["a", front]), berths(["a", portside], ["n", front]), new Map(), 0);
+  assert.equal(opened.get("n").kind, "rise"); assert.ok(opened.get("n").at > opened.get("a").at);
+  const was = berths(["a", front], ["b", portside]), now = berths(["a", front], ["b", null]), gone = m.voyages(was, now, new Map(), 0);
+  assert.deepEqual([...gone], [["b", { kind: "mist", from: portside, to: null, at: 0 }]]);
+  assert.equal(m.voyages(now, now, gone, 500).get("b"), gone.get("b"), "the next redraw does not stop it"); assert.equal(m.voyages(now, now, new Map(), 5).size, 0);
+});
+test("switching back half way turns the ships around without a stop", () => {
+  const was = berths(["a", front], ["b", portside]), now = berths(["a", portside], ["b", front]), out = m.voyages(was, now, new Map(), 0);
+  const back = m.voyages(now, was, out, 900); assert.equal(m.stage(back.get("a"), 900).go, true); assert.equal(back.get("a").to, front);
+  assert.equal(m.stage(m.voyages(now, was, out, 100).get("a"), 100).go, false);
+});
+test("every trip has its moments in order, and ends after the ship has arrived", () => {
+  for (const [kind, plan] of Object.entries(m.trips)) { const ms = Object.values(plan); assert.deepEqual(ms, [...ms].sort((a, b) => a - b), kind); }
+  assert.ok(m.trips.move.go + m.sailTime <= m.trips.move.land); assert.ok(m.trips.rise.go + m.depthTime <= m.trips.rise.land); assert.ok(m.trips.sink.go + m.depthTime <= m.trips.sink.over);
+});
+
+test("a ship's name starts with the ship, sails with it, and lands with it", () => {
+  const trip = { kind: "move", from: front, to: portside, at: 100 }, at = ms => m.plates(portside, trip, 100 + ms);
+  assert.deepEqual(at(0).map(p => [p.berth, p.show, p.sails]), [[front, 1, true]]);
+  assert.equal(at(m.trips.move.go - 1)[0].berth, front); assert.equal(at(m.trips.move.go)[0].berth, portside); assert.equal(at(m.trips.move.go)[0].sails, true);
+  const rest = m.plates(portside, undefined, 9999); assert.deepEqual(rest.map(p => [p.key, p.berth, p.show]), [["in", portside, 1]]);
+  assert.equal(at(0)[0].key, rest[0].key); assert.ok(!rest[0].sails, "a resting name must not lag when the panel changes size");
+});
+test("in the mist the old name goes before the new one comes", () => {
+  const trip = { kind: "mist", from: front, to: starboard, at: 0 }, at = ms => m.plates(starboard, trip, ms).map(p => [p.key, p.berth, p.show]);
+  assert.deepEqual(at(0), [["out", front, 1]]);
+  assert.deepEqual(at(m.trips.mist.go), [["out", front, 0], ["in", starboard, 0]]);
+  assert.deepEqual(at(m.trips.mist.come), [["out", front, 0], ["in", starboard, 1]]);
+});
+test("a name rises and sinks with its ship", () => {
+  const show = (kind, ms) => m.plates(null, { kind, from: portside, to: portside, at: 1000 }, ms).map(p => [p.berth, p.show]);
+  assert.deepEqual(show("rise", 500), [[portside, 0]]); assert.deepEqual(show("rise", 1040), [[portside, 1]]);
+  assert.deepEqual(show("sink", 500), [[portside, 1]]); assert.deepEqual(show("sink", 1040), [[portside, 0]]);
+});
+test("names hang under their ship and stay inside the panel", () => {
+  for (const [w, h] of [[1244, 247], [1244, 209], [1700, 247]]) {
+    const f = m.fit(w, h), big = m.plateBox(f, front, h); assert.ok(big.y + 16 <= h && big.y > m.place(f, m.shipDeck).y);
+    for (const port of [3, 5].flatMap(n => m.ports(f, w, false, n))) { const b = m.plateBox(f, m.farBerth(port), h), ship = m.farBox(f, port); assert.ok(b.w >= 92 && b.y >= ship.y + ship.h, "the name does not cover the water at the hull"); assert.ok(b.x === 2 || Math.abs(b.x + b.w / 2 - ship.x - ship.w / 2) < 1e-6); assert.ok(b.x >= 0 && b.x + b.w <= w && b.y + 16 <= h); }
+  }
+});
+
+test("each captain calls only for the own crew, while the bell rings for all", () => {
+  const crew = [at3("a", "working", 1), at3("b", "blocked", 2), at3("c", "error", 3)], mood = id => m.captainOf(crew, id).mood;
+  assert.deepEqual(["a", "b", "c"].map(mood), ["working", "blocked", "error"]); assert.equal(m.captain(crew).mood, "blocked");
+  assert.equal(m.captainOf(crew, "b").target.address, "b2"); assert.deepEqual(m.captainOf(crew, "x"), { mood: "resting", target: null });
+  for (const ship of m.fleet(harbor3, crew, m.ports(wideFrame, 1244)).ships) assert.equal(mood(ship.id), ship.calls, "name color and captain agree");
+});
+test("every captain stands at the same spot of the ship, as large as the ship is", () => {
+  assert.deepEqual(m.captainAt(front), m.captainDeck);
+  for (const size of [1, 0.75]) {
+    const port = { x: -600, y: 96, size }, berth = m.farBerth(port), b = m.captainBox(wideFrame, m.captainAt(berth)), ship = m.farBox(wideFrame, port);
+    const near = m.captainBox(wideFrame, m.captainDeck), deck = m.place(wideFrame, m.onShip(front, { x: 0, y: 0, w: 352, h: 232 }));
+    for (const [v, w] of [["x", "w"], ["y", "h"]]) assert.ok(Math.abs((b[v] - ship[v]) / ship[w] - (near[v] - deck[v]) / deck[w]) < 1e-9);
+    assert.ok(Math.abs(b.h / ship.h - near.h / deck.h) < 1e-9);
+    const resting3 = { slot: 0, port, resting: [0, 1, 2].map(i => at3("b", "idle", i, ["tobb", "ladle", "brine"][i])) };
+    for (const p of m.farCrew([resting3], wideFrame)) assert.ok(p.x + p.w * 0.85 <= b.x + b.w * 0.2, "the captain hides nobody");
+  }
+});
+test("a captain keeps the coat color when the ship comes forward", () => {
+  const size = f => { const b = readFileSync(new URL("./herdr/mods/drowned-bells/assets/" + f, import.meta.url)); assert.ok(b[20] & 2, f); return (b.readUIntLE(24, 3) + 1) / (b.readUIntLE(27, 3) + 1); };
+  for (const mood of ["blocked", "error", "working", "resting"]) {
+    const look = m.captainLook(mood);
+    for (const sail of m.sails) {
+      const near = m.shipCaptain({ ...front, sail }, mood), far = m.shipCaptain({ ...portside, sail }, mood);
+      assert.equal(far, `far-${sail}-${look}`); assert.equal(near, sail === "grey" ? look : `near-${sail}-${look}`);
+      for (const f of [near, far]) assert.equal(size(f), 80 / 88, f);
+    }
+  }
+  assert.equal(m.captainTitle("lantern-dock"), "Captain of lantern-dock");
+});
+
+test("six workspaces all have a ship, three left and two right, and the seventh is a name", () => {
+  const list = n => Array.from({ length: n }, (_, i) => space("s" + i, i === 0));
+  for (const [w, h] of [[1244, 209], [1244, 247], [1250, 260], [1700, 247]]) {
+    const f = m.fit(w, h), five = m.ports(f, w, false, 5), box = p => [p.x, p.x + m.farShip.w * p.size];
+    assert.deepEqual([five.filter(p => p.x < 0).length, five.filter(p => p.x > 0).length], [3, 2], `${w}x${h}`);
+    for (const p of five) {
+      const [l, r] = box(p), b = m.farBox(f, p), name = m.plateBox(f, m.farBerth(p), h); assert.ok(b.x >= 0 && b.x + b.w <= w && name.y + 16 <= h);
+      assert.ok(r <= -315.9 || l >= 500); for (const q of five) if (q !== p) { const [l2, r2] = box(q); assert.ok(r <= l2 + 1e-6 || r2 <= l + 1e-6, `${w}x${h}`); }
+    }
+    assert.equal(new Set(m.hoist(list(6)).sails.values()).size, 6);
+    assert.equal(m.fleet(list(6), [], five).rest.length, 0); assert.deepEqual(m.fleet(list(7), [], m.ports(f, w, false, 6)).rest.map(s => s.id), ["s6"]);
+    const large = m.ports(f, w); assert.ok(large.length >= 2);
+    for (let n = 0; n <= large.length; n++) assert.deepEqual(m.ports(f, w, false, n), large, "ships keep their size as long as they fit");
+  }
+  assert.equal(m.ports(wideFrame, 1244, true, 2).length, 3, "a long list on the right: the ships move over to the left");
+  assert.equal(m.ports(m.fit(800, 500), 800, false, 5).length, 0);
+});
+test("a ship without a place fades with its name, and the name does not come back", () => {
+  const go = { kind: "mist", from: front, to: null, at: 0 }, come = { kind: "mist", from: null, to: front, at: 0 }, at = (trip, ms) => m.plates(trip.to ?? trip.from, trip, ms).map(p => [p.key, p.berth, p.show]);
+  assert.deepEqual(at(go, 0), [["out", front, 1]]); assert.deepEqual(at(go, m.trips.mist.come), [["out", front, 0]]);
+  assert.deepEqual(at(come, 0), []); assert.deepEqual(at(come, m.trips.mist.come), [["in", front, 1]]);
+});
+
+test("every small ship floats in open water, not in the ruins on the horizon", () => {
+  for (const [w, h] of [[1244, 209], [1244, 247], [1250, 260], [1700, 247]]) for (const listed of [false, true]) for (let n = 1; n <= 6; n++)
+    for (const p of m.ports(m.fit(w, h), w, listed, n)) {
+      const line = p.y + m.farShip.water * p.size; assert.ok(line >= 165 && line < m.shipDeck.y + m.shipDeck.h, `${line}`);
+      const foam = m.onShip(m.farBerth(p), m.parts.wake); assert.ok(foam.y < line && foam.y + foam.h > line, "the foam covers the cut");
+    }
+});
+test("the names of ships, tower and boat never cover each other", () => {
+  for (const [w, h] of [[1244, 209], [1244, 247], [1250, 260]]) for (const others of [2, 3, 5]) for (let n = 0; n <= 6; n++) for (let k = 0; k <= 6; k++) {
+    const f = m.fit(w, h), { placed, extra } = m.arrange([...crewOf("blocked", n), ...crewOf("done", k).map(a => ({ ...a, address: "i" + a.address }))], f);
+    const list = m.tags(placed, f, w, h, extra), ports = m.ports(f, w, list.some(tag => tag.agents.length > 2), others);
+    for (const b of ports.map(p => m.plateBox(f, m.farBerth(p), h))) for (const a of list)
+      assert.ok(a.x + a.width <= b.x || b.x + b.w <= a.x || a.y + a.agents.length * 17 <= b.y || b.y + 16 <= a.y, `${n} calling, ${k} done, ${others} ships, ${w}x${h}`);
+  }
+});
+
+test("every picture a call needs is loaded before the call", () => {
+  const berths = m.sails.flatMap(sail => [{ ...front, sail }, { ...portside, sail }]), ready = m.standby([...berths, null]);
+  for (const mood of ["blocked", "error"]) {
+    for (const f of [m.bellLook(mood), `glow-${mood}.png`, ...berths.map(b => m.shipCaptain(b, mood))]) assert.ok(ready.includes(f), f);
+    for (const sail of m.sails) assert.ok(m.cardStandby(m.sails).includes(m.captainCard(mood, sail)), sail);
+  }
+  for (const list of [ready, m.cardStandby([...m.sails, "red"])]) { assert.equal(new Set(list).size, list.length); for (const f of list) assert.ok(existsSync(new URL("./herdr/mods/drowned-bells/assets/" + f, import.meta.url)), f); }
+  assert.equal(m.bellLook("blocked"), "bell-swing.webp"); for (const mood of ["error", "working", "resting"]) assert.equal(m.bellLook(mood), "bell.png");
+});
+
+test("a clicked bell swings whole swings, as long as its sound, and then hangs still", () => {
+  assert.equal(m.ringing(0, Date.now()), false, "nobody has clicked yet"); assert.equal(m.ringing(1000, 1000), true);
+  assert.equal(m.ringing(1000, 1000 + m.ringTime - 1), true); assert.equal(m.ringing(1000, 1000 + m.ringTime), false);
+  assert.equal(m.bellLook("resting", true), "bell-swing.webp"); assert.equal(m.bellLook("resting", false), "bell.png");
+  const file = f => fileURLToPath(new URL("./herdr/mods/drowned-bells/" + f, import.meta.url));
+  const info = execFileSync("webpmux", ["-info", file("assets/bell-swing.webp")]).toString(), swing = [...info.matchAll(/^\s*\d+:\s+(?:\S+\s+){5}(\d+)/gm)].reduce((sum, r) => sum + Number(r[1]), 0);
+  assert.ok(swing > 0 && m.ringTime % swing === 0, "it must not stop in the middle of a swing");
+  const sound = 1000 * execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file("sounds/blocked.mp3")]).toString();
+  assert.ok(Math.abs(m.ringTime - sound) < 300, `${sound}`);
+});
+
+test("the light in the clouds lies only on the warm sky, never on the tower, and never pulses in step", () => {
+  const raw = (file, w, h) => { const b = execFileSync("ffmpeg", ["-v", "error", "-i", fileURLToPath(new URL("./herdr/mods/drowned-bells/assets/" + file, import.meta.url)), "-vf", `scale=${w}:${h}:flags=neighbor`, "-f", "rawvideo", "-pix_fmt", "rgba", "-"], { maxBuffer: 1 << 26 }); assert.equal(b.length, w * h * 4); return b; };
+  const { w, h } = m.picture, sea = raw("sea.png", w, h), dx = m.skyBand.x - m.picture.x, dy = m.skyBand.y - m.picture.y, tower = [m.arch.x - m.picture.x - 18, m.arch.x + m.arch.w - m.picture.x + 18];
+  for (const { file } of m.skyLights) {
+    const layer = raw(file, m.skyBand.w, m.skyBand.h); let lit = 0, wrong = 0;
+    for (let y = 0; y < m.skyBand.h; y++) for (let x = 0; x < m.skyBand.w; x++) {
+      if (!layer[(y * m.skyBand.w + x) * 4 + 3]) continue;
+      lit++; const k = ((y + dy) * w + x + dx) * 4; if (sea[k] <= sea[k + 2] || (x + dx > tower[0] && x + dx < tower[1])) wrong++;
+    }
+    assert.ok(lit > 2000, file); assert.equal(wrong, 0, file);
+  }
+  const p = m.skyLights.map(s => s.period).sort((a, b) => a - b);
+  for (let i = 1; i < p.length; i++) assert.ok(p[i] / p[i - 1] > 1.15 && p[i] % p[0] !== 0); assert.ok(p[0] >= 5000, "calm, no flicker");
+});
+
+const assets = new URL("./herdr/mods/drowned-bells/assets/", import.meta.url), webps = () => readdirSync(assets).filter(f => f.endsWith(".webp"));
+const size = f => { const b = readFileSync(new URL(f, assets)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+test("nothing moves by itself: one animated picture or loop makes Herdr redraw nonstop", () => {
+  for (const f of ["main.js", "cards.js"]) {
+    const code = readFileSync(new URL("../" + f, assets), "utf8");
+    assert.ok(!/\.(loop|frames)\(/.test(code), f); assert.ok(!/image\([^)]*webp/.test(code), f); assert.ok(!/glide\("[^"]*webp/.test(code), f);
+  }
+  for (const mood of ["blocked", "error"]) for (const f of [...m.standby([m.bigBerth]), ...m.cardStandby(["grey", "red"])]) assert.ok(m.strip(f).endsWith(".png"), f + mood);
+});
+test("every animated picture has a strip with all its frames and the same timing", () => {
+  assert.ok(webps().length > 40);
+  for (const f of webps()) {
+    const info = execFileSync("webpmux", ["-info", fileURLToPath(new URL(f, assets))]).toString(), times = [...info.matchAll(/^\s*\d+:\s+(?:\S+\s+){5}(\d+)/gm)].map(r => Number(r[1]));
+    const [, w, h] = info.match(/Canvas size: (\d+) x (\d+)/).map(Number), mine = m.reel(f);
+    if (f === "wake.webp") assert.equal(mine.reduce((a, b) => a + b), times.reduce((a, b) => a + b)); else assert.deepEqual(mine, f.endsWith("maren-watch.webp") ? times.map(() => m.beat) : times, f);
+    assert.deepEqual(size(m.strip(f)), [w * m.cell * mine.length, h], f);
+  }
+  assert.equal(m.reel("tobb.png"), undefined); assert.equal(m.strip("tobb.png"), "tobb.png"); assert.ok(existsSync(new URL("wake.png", assets)));
+});
+test("a frame stays exactly as long as it should, and the strip starts over", () => {
+  const t = [100, 50, 200], at = ms => Object.values(m.frameAt(t, ms));
+  assert.deepEqual(at(0), [0, 100]); assert.deepEqual(at(99), [0, 1]); assert.deepEqual(at(100), [1, 50]); assert.deepEqual(at(349), [2, 1]); assert.deepEqual(at(350), [0, 100]);
+});
+test("slow things move on one shared beat, about three times a second", () => {
+  assert.ok(m.beat >= 250 && m.beat <= 400);
+  for (const f of ["wake.webp", "maren-watch.webp", "far-red-maren-watch.webp"]) assert.ok(m.reel(f).every(ms => ms % m.beat === 0), f);
+  const all = Array.from({ length: 2600 }, (_, ms) => m.wave(ms, 2600));
+  assert.ok(Math.min(...all) < 0.01 && Math.max(...all) > 0.97); for (let i = 1; i < all.length; i++) if (i % m.beat) assert.equal(all[i], all[i - 1]);
+  for (const { period } of m.skyLights) for (let i = 0; i < period; i += m.beat) assert.ok(Math.abs(m.wave(i + m.beat, period) - m.wave(i, period)) < 0.15);
+});

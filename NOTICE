@@ -1,0 +1,15 @@
+Drowned Bells for Herdr
+Copyright (c) 2026 ibrohhm
+
+Code, text and sound: MIT License, see LICENSE.
+Pictures (all .png and .webp files): see LICENSE-ART. Not for training AI models.
+
+Two parts are based on Herdr Desktop and stay under the Apache License 2.0,
+see LICENSE-APACHE. Source: https://github.com/herdrdev/herdr-app
+
+- herdr/layouts/drowned-bells.json is based on defaults/layouts/main.json.
+  Changed: the colors, and the harbor and the crew cards were added.
+- The function "age" in herdr/mods/drowned-bells/model.js is based on
+  defaults/mods/sheet-side/agents.js.
+
+Drowned Bells is not an official Herdr project.

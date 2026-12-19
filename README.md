@@ -1,0 +1,113 @@
+<p align="center">
+  <img src="docs/header.png" alt="The captain, Tobb, Isolde, Sister Brine, Old Ladle and Nix as pixel sprites" width="640">
+</p>
+
+<h1 align="center">Drowned Bells for Herdr</h1>
+
+<p align="center">
+  <em>When they need you, they ring the bell.</em><br>
+  A ghost pirate harbor for the <a href="https://herdr.dev">Herdr</a> desktop app.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Herdr-layout-4f8a7b" alt="Herdr layout">
+  <img src="https://img.shields.io/badge/macOS-tested-e8b04a" alt="Tested on macOS">
+  <img src="https://img.shields.io/badge/code-MIT-4e7a32" alt="Code under the MIT license">
+  <img src="https://img.shields.io/badge/crew-5%20ghosts-7a5c8e" alt="5 ghosts">
+  <img src="https://img.shields.io/badge/fleet-6%20sails-e8694a" alt="6 sail colors">
+</p>
+
+Your agents become ghost pirates and your spaces become their ships. One look at the harbor tells you who works, who rests and who needs you.
+
+<p align="center"><img src="docs/overview.png" alt="The harbor: a big ship, three small ships, two pirates at work on the pier, one calling at the bell tower and one on the small boat" width="1000"></p>
+
+- **Agents:** Tobb, Isolde, Sister Brine, Old Ladle and Nix. Where they stand is what they do.
+  - **Working:** on the pier. Tobb fires the cannon and Nix scrubs the planks.
+  - **Blocked:** at the bell tower. The bell swings, and a coral label says `NEEDS YOU`.
+  - **Error:** at the bell tower too, in violet light.
+  - **Done:** on the small boat, with a golden bell above the head.
+  - **Idle:** at home on their ship. Nix keeps watch in the crow's nest.
+- **Spaces:** each space is a ship with its own sail color. The active one lies in front. Switch spaces and the ships trade places. A new space rises from the sea, and a closed one sinks.
+- **Captains:** every ship has one, with a coat in the color of its sail. The captain shouts when the crew needs you.
+- **Sidebar:** the crew, grouped by ship. Each card shows the pirate, what they do, for how long, and the name of the tab.
+- **The bell:** click it. If someone is calling, it takes you to the agent that has waited longest. If not, it just rings.
+- **Evening light:** it wanders slowly through the clouds.
+
+<p align="center"><img src="docs/sidebar.png" alt="The sidebar: captains of three ships with their crew below" width="268"></p>
+
+## The story
+
+A harbor town lived by its bells. One night the sea rose and took everything, and a whole fleet went down with its crews. Now the ships rise again, one by one, and the ghosts raise the lost bells from the sea. Each finished task is one bell.
+
+You are the Bell Keeper, the last living person in the harbor. Ghosts can do the work, but they cannot choose for the living. When they need an answer, they ring the one bell still standing, and wait for you.
+
+## What you can click
+
+| Click | What happens |
+| --- | --- |
+| A pirate, or their card | Opens that agent |
+| The captain of the big ship | Opens the agent that has waited longest, or else the newest result |
+| A captain's card | The same for that ship, or else goes to the space |
+| A small ship | Goes to that space |
+| The bell | Goes to the agent that has waited longest, or else rings |
+
+Hover over anyone for the name, the tab and the state.
+
+## Install
+
+Made with Herdr 0.1.21 on macOS. Linux and Windows are untested. Run these in this folder:
+
+```sh
+cp -R herdr/mods/drowned-bells ~/.config/herdr-app/mods/
+cp herdr/layouts/drowned-bells.json ~/.config/herdr-app/layouts/
+herdr-app check ~/.config/herdr-app/mods/drowned-bells
+herdr-app do layout.switch --name drowned-bells
+```
+
+`ctrl-shift-l` switches back to another layout. To update, run the same commands again: they replace the files of this layout.
+
+### The bell sound (optional)
+
+To hear the bell when an agent needs you, set this in `~/.config/herdr-app/settings.json`. It applies to all layouts.
+
+```json
+"sounds": { "enabled": true, "blocked": "mods/drowned-bells/sounds/blocked.mp3" }
+```
+
+## Good to know
+
+- From the seventh space on, or when the window is too narrow, a space is a name at the top left instead of a ship.
+- With more than five agents, pirates appear twice: `Tobb 2`, `Isolde 2`.
+- Slow things move about three times a second, on purpose: a nonstop animation makes Herdr redraw the whole window all the time.
+
+## Editing the art
+
+Pure Python scripts in `tools/` make most of the pictures. They need `ffmpeg` and the WebP tools (`webpmux`, `img2webp`, `dwebp`). For example:
+
+```sh
+python3 tools/sails.py    # the ships in six sail colors
+python3 tools/sky.py      # the light in the clouds
+python3 tools/strips.py   # the frames of every animation, after changing a .webp
+python3 tools/header.py   # the cast strip at the top of this README
+```
+
+[PLAN.md](PLAN.md) has the full list, the order to run them in, and all the rules of the harbor.
+
+## Tests
+
+```sh
+node --test model.test.mjs   # the rules and the pictures
+python3 tools/breaks.py      # breaks the rules on purpose and checks that the tests notice
+```
+
+## Credits
+
+The art began as AI-generated pictures: the crew with [PixelLab](https://www.pixellab.ai), the harbor with ChatGPT. The scripts in `tools/` then edited, recolored and animated them, and drew the rest. The tabs, the pane headers and the list of spaces are Herdr's own.
+
+## License
+
+- **Code, text and sound:** [MIT](LICENSE).
+- **Pictures:** [LICENSE-ART](LICENSE-ART). Free to use, change and share, also commercially, but not for training AI models.
+- **From Herdr:** the layout file and one small function are based on Herdr Desktop and stay under the [Apache License 2.0](LICENSE-APACHE); [NOTICE](NOTICE) has the details.
+
+This is not an official Herdr project.
