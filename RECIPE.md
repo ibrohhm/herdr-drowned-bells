@@ -46,12 +46,12 @@ The window is a row with no system title bar; the macOS window buttons sit at `[
   - `model.js`: all rules and positions, without Herdr, so Node can test it.
   - `main.js`: one view for both parts; draws the harbor.
   - `cards.js`: the crew cards.
-  - `assets/`: the pictures. `sounds/blocked.mp3`: the bell.
+  - `assets/`: the pictures. `sounds/blocked.mp3`: the bell. `sounds/done.mp3`: four short square beeps going up (D5, F sharp 5, A5, D6), half a second.
 - From `herdr`: `agents`, `terminals`, `spaces`, `settings`, `theme`, `window`, `props`, `checking`, `playSound`, `setAgentOrder`, and `run` with `pane.focus`, `terminal.peek` and `space.select`.
 - `localStorage`: `cast` (pane to pirate, the last 200) and `sails` (space to color, the last 60).
 - No network, no other programs, no `keys.json`.
 - **Art:** AI-generated pictures (the crew with PixelLab, the harbor with ChatGPT), edited, recolored and animated by the Python scripts in `tools/`. See `LICENSE-ART`: the pictures may not be used to train AI models.
-- **Optional:** `"sounds": { "enabled": true, "blocked": "mods/drowned-bells/sounds/blocked.mp3" }` in `settings.json`. It applies to all layouts, so ask the person first.
+- **Optional:** `"sounds": { "enabled": true, "blocked": "mods/drowned-bells/sounds/blocked.mp3", "done": "mods/drowned-bells/sounds/done.mp3" }` in `settings.json`. It applies to all layouts, so ask the person first.
 
 ## Watch out
 

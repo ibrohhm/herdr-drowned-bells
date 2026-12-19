@@ -67,7 +67,7 @@ Paste this to an agent in Herdr:
 Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/ibrohhm/herdr-drowned-bells/tree/main
 ```
 
-For the agent: [RECIPE.md](RECIPE.md) describes the layout. Copy only `layouts/drowned-bells.json` and `mods/drowned-bells/` to the same places in Herdr's app home. The bell sound below changes the person's settings for all layouts, so ask first.
+For the agent: [RECIPE.md](RECIPE.md) describes the layout. Copy only `layouts/drowned-bells.json` and `mods/drowned-bells/` to the same places in Herdr's app home. The sounds below change the person's settings for all layouts, so ask first.
 
 The mod uses no network and starts no programs. It remembers which pirate belongs to which tab and which sail to which space, in Herdr's own storage.
 
@@ -84,12 +84,12 @@ herdr-app do layout.switch --name drowned-bells
 
 `ctrl-shift-l` switches back to another layout. To update, run `git pull` in the folder you cloned, then the last four commands again: they replace the files of this layout.
 
-### The bell sound (optional)
+### The sounds (optional)
 
-To hear the bell when an agent needs you, set this in `~/.config/herdr-app/settings.json`. It applies to all layouts.
+To hear the bell when an agent needs you, and four retro beeps when one is done, set this in `~/.config/herdr-app/settings.json`. It applies to all layouts. Leave out `done` to keep Herdr's own sound for it.
 
 ```json
-"sounds": { "enabled": true, "blocked": "mods/drowned-bells/sounds/blocked.mp3" }
+"sounds": { "enabled": true, "blocked": "mods/drowned-bells/sounds/blocked.mp3", "done": "mods/drowned-bells/sounds/done.mp3" }
 ```
 
 ## Good to know

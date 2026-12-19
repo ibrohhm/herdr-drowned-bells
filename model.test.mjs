@@ -961,3 +961,9 @@ test("the counter stays quiet when there is nothing to count, and survives a hal
   assert.equal(counted([reply("msg_1", 1), JSON.stringify(reply("msg_2", 1)).slice(0, 90)]).stats.written, 5);
   for (const odd of [counted(null), counted([], { ask: "43" }), counted([], { pid: "x", ask: "x" }), counted([], { session: "../outside" })]) assert.deepEqual([odd.out, odd.code], ["", 1]);
 });
+test("the done sound is much shorter than the bell, and the readme names both files", () => {
+  const long = name => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", fileURLToPath(new URL(`./mods/drowned-bells/sounds/${name}.mp3`, import.meta.url))]));
+  assert.ok(long("done") > 0.3 && long("done") < 0.8 && long("done") < long("blocked") / 2);
+  const { sounds } = JSON.parse(`{${/"sounds": \{.*\}/.exec(readFileSync(new URL("./README.md", import.meta.url), "utf8"))[0]}}`);
+  for (const kind of ["blocked", "done"]) assert.ok(existsSync(new URL("./" + sounds[kind], import.meta.url)), kind);
+});

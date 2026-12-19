@@ -275,7 +275,7 @@ Grouped by ship: a captain card per workspace, with a card per agent below. Our 
 ## 6. Sounds and messages
 
 - Herdr already plays a sound and shows a clickable message for `done` and `blocked`, unless you are looking at that agent.
-- `blocked` rings our own bell, `sounds/blocked.mp3` (three louder rings). `done` uses Herdr's default sound, so a bell always means "needs you", or that you clicked it.
+- `blocked` rings our own bell, `sounds/blocked.mp3` (three louder rings). `done` plays four short retro beeps, `sounds/done.mp3`, so a bell always means "needs you", or that you clicked it.
 - Active since 2026-12-18. Set in Herdr's `settings.json` and apply to all layouts.
 
 ## 7. Order
@@ -319,11 +319,11 @@ Grouped by ship: a captain card per workspace, with a card per agent below. Our 
   - Ships: `ship_layers.py` (uses `long_pier.py`), `sails.py`. Boat: `boat.py`
   - Sky light: `sky.py`, from `sea.png`. Run it again after `ship_layers.py`
   - After anything that writes a `.webp`: `strips.py` (a name as argument makes only that strip). New timings also go into `reels` in `model.js`
-  - The bell's sound: `bell.py`
+  - The sounds: `bell.py`, `done.py`
   - Fog, mist, moving water: `fogbank.py`, `puff.py`, `water.py`
   - New sail color: add it in `sails.py`, `mates.py` and in `sails` in `model.js`, then run `sails.py`, `mates.py`, `cards_coats.py`
 - `bright/`: the crew pictures before the night colors.
-- `mods/drowned-bells/sounds/blocked.mp3`: the bell.
+- `mods/drowned-bells/sounds/`: `blocked.mp3`, the bell, and `done.mp3`, the retro beeps.
 - `settings-before-bells.json`: Herdr's settings before our sounds. Personal, so not in git.
 - `base-ghost-dark.png`, `maren-hat.png`, `maren-shout/`, `wreck-source.png`, `harbor.png`: sources that the scripts read.
 - `crew-acts/`: the PixelLab frames of the other 16 animations. `tools/acts.py` picks, cleans and crops them into `bright/`; run `night.py` and `strips.py` after it.
