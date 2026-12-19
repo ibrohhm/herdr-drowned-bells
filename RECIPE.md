@@ -60,7 +60,7 @@ The window is a row with no system title bar; the macOS window buttons sit at `[
 - **`line_height` is a multiple of the text size**, not pixels.
 - **A transition needs the same `id` and a mounted element.** Keep the pictures of a moving ship until the trip is over.
 - **Order of layers:** ship, its crew, then the near side of the ship and the foam, so the crew stands in the ship and not on it. The same for the boat.
-- **Limits:** six ships; from the seventh space on, or in a narrow window, a space is a name at the top left. Places show up to six agents, then `+N`. Below 0.6 of the full size, the name labels are left out.
+- **Limits:** six ships; from the seventh space on, or in a narrow window, a space is a name at the top left. The pier and the ship show up to twelve agents, the bell tower and the boat up to six, then `+N`. Below 0.6 of the full size, the name labels are left out.
 - **Raised arms:** pictures are larger than the 64 x 64 sprite. `box` says where they lie; on a card the pirate gets smaller, so nothing sticks out.
 - **Not built yet:** nothing opens a list of the agents behind `+N`.
 - Made with Herdr 0.1.21 on macOS. Linux and Windows are untested.

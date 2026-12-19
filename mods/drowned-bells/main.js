@@ -297,7 +297,7 @@ export default class Harbor extends View {
     for (const [name, count] of Object.entries(extra)) {
       if (!count || (places[name].labels && frame.scale >= 0.6)) continue;
       const p = places[name];
-      root.child(div().absolute().left(frame.x + (p.cx + p.span / 2) * frame.scale - 24).top(frame.y + p.foot * frame.scale)
+      root.child(div().absolute().left(frame.x + (p.seats?.names?.[1] ?? p.cx + p.span / 2 - 24) * frame.scale).top(frame.y + p.foot * frame.scale)
         .px(6).rounded(4).bg(t.popover).text_color(t.foreground).text_size(12).child(`+${count}`));
     }
     return root;

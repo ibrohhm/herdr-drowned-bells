@@ -106,10 +106,10 @@ test("one agent's feet land on the floor whatever the scale", () => {
   }
 });
 test("every group size stays inside the scene, in distinct spots, and overflow is counted", () => {
-  for (const status of Object.keys(m.labels)) for (let n = 1; n <= 9; n++) {
+  for (const status of Object.keys(m.labels)) for (let n = 1; n <= 14; n++) {
     const { placed, extra } = m.arrange(crewOf(status, n), one);
     assert.equal(placed.length + extra[placeOf(status)], n);
-    assert.equal(placed.length, Math.min(n, m.maxShown));
+    assert.equal(placed.length, Math.min(n, m.capacity(m.places[placeOf(status)])));
     assert.equal(new Set(placed.map(p => p.x + "," + p.y)).size, placed.length);
     for (const p of placed) assert.ok(p.x >= m.scene.left && p.y >= 0 && p.x + p.w <= 512 && p.y + p.h <= 288, `${status} ${n}: ${p.x + p.w}`);
   }
@@ -240,7 +240,7 @@ test("five work side by side on the long pier, with nobody behind another", () =
   for (const p of all) assert.ok(p.centre - 24 >= 92 && p.centre + 24 <= 372, p.agent.who);
   for (let i = 1; i < 5; i++) assert.ok(all[i].centre - all[i - 1].centre >= 64 * 0.8);
 });
-// Five pirates, one of them this one: a place shows six, so there is room for a twin.
+// Five pirates, one of them this one, and room for a twin.
 const withFive = who => [who, ...everyone.filter(other => other !== who).slice(0, 4)];
 test("a twin stands behind and never takes or moves anyone's spot", () => {
   for (const twin of everyone) {
@@ -251,8 +251,22 @@ test("a twin stands behind and never takes or moves anyone's spot", () => {
   }
   assert.equal(new Set(m.arrange(workers(...Array(6).fill("nix")), one).placed.map(p => p.x)).size, 6);
 });
+test("twelve agents are twelve pirates on the pier and on the ship, and only then come numbers", () => {
+  for (const status of ["working", "idle"]) {
+    const crew = n => m.cast(Array.from({ length: n }, (_, i) => ({ address: "t" + i, pane: "p" + i, status, since: i, away: false }))).crew;
+    const spots = list => new Map(list.map(p => [p.agent.address, spot(p)])), six = spots(m.arrange(crew(6), one).placed);
+    for (const n of [7, 10, 12]) {
+      const { placed, extra } = m.arrange(crew(n), one), all = spots(placed);
+      assert.equal(placed.length, n); assert.equal(extra[placeOf(status)], 0); assert.equal(new Set([...all.values()].map(String)).size, n);
+      for (const [id, at] of six) assert.deepEqual(all.get(id), at, "the first six stay where they are");
+    }
+    assert.equal(m.arrange(crew(13), one).extra[placeOf(status)], 1);
+    for (const who of everyone) assert.equal(new Set(m.arrange(crew(12).map(a => ({ ...a, who })), one).placed.map(p => String(spot(p)))).size, 12, who);
+  }
+  for (const n of [4, 8]) assert.equal(m.arrange(crewOf("blocked", n), one).placed.length, Math.min(n, 6));
+});
 test("names on the pier sit under their own pirate and never cover each other", () => {
-  for (const h of [209, 260, 410, 900]) for (const names of [["nix"], ["tobb", "isolde"], everyone, [...withFive("brine"), "brine"], [...withFive("hodd"), "hodd"], Array(6).fill("ladle")]) {
+  for (const h of [209, 260, 410, 900]) for (const names of [["nix"], ["tobb", "isolde"], everyone, [...withFive("brine"), "brine"], [...withFive("hodd"), "hodd"], Array(6).fill("ladle"), [...everyone, ...everyone.slice(0, 4)], [...everyone, ...everyone]]) {
     const f = m.fit(1244, h), placed = m.arrange(workers(...names), f).placed, list = m.tags(placed, f, 1244, h);
     for (const g of list) assert.ok(Math.abs(g.x + g.width / 2 - placed.find(p => p.agent === g.agents[0]).centre) < 1e-6);
     for (const a of list) for (const b of list) if (a !== b)

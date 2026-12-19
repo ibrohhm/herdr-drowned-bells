@@ -166,6 +166,7 @@ Fixed spots, so nobody moves when others come or go:
 - Pier, left to right: Tobb, Isolde, Brine, Ladle, Nix. Hodd works on the small pier beside the ship.
 - Ship, back to front: Ladle, Brine, Hodd, Isolde, Tobb. Nix keeps lookout in the crow's nest, above everyone.
 - A twin stands smaller, behind.
+- The pier and the ship show up to twelve pirates, six in front and six behind. The bell tower and the boat show up to six, then `+N`.
 - The bell tower names the two most urgent agents; the others are counted as `+N more`.
 - Idle members have no name tag. Hover shows the name.
 - When an agent is gone (tab or workspace closed), its pirate sinks into the sea: about 2 seconds, calm, no sound.

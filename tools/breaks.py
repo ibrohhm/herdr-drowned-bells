@@ -4,6 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 P = pathlib.Path(__file__).resolve().parent.parent; S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True)
 src = (P/"mods/drowned-bells/model.js").read_text()
 muts = {
+ "pier stops at six": ("=> seats ? seats.front.length + seats.back.length : maxShown", "=> maxShown"),
+ "two pirates on one seat": (" || behind.size === back.length", ""),
+ "twins push in front": ("find(i => !taken.has(i)) ?? own", "find(() => true) ?? own"),
  "box beside the pier": ("[28, 224, 1]", "[44, 224, 1]"),
  "twin box beside the pier": ("[42, 215, 3]", "[60, 215, 3]"),
  "Hodd in front of Brine": ("[-204, 213]", "[-226, 213]"),
@@ -141,7 +144,7 @@ muts = {
  "names stay short": ("if (w <= b.w) return;", "return;"),
  "name over a name": ("Math.min(220, wide(b.q.agent.label), to - from)", "Math.min(220, wide(b.q.agent.label))"),
  "too tall for boat": ("span: 120, size: 0.6", "span: 120"),
- "seat by arrival": ('let seat = own;', 'let seat = 0;'),
+ "seat by arrival": ('(own + i) % back.length', 'i'),
  "twin in front": ('depth: ahead ? 1 : 0', 'depth: 1'),
  "one name line": ("const [x, foot, line] =", "const line = 0, [x, foot] ="),
  "pier too long": ('[336, 224, 0]', '[360, 224, 0]'),
@@ -153,7 +156,7 @@ muts = {
  "scene off centre": (' - scene.left * scale', ''),
  "picture too small": ('y: -110, w: 1800, h: 508', 'y: 0, w: 1800, h: 288'),
  "wreck light in scene": ('[-28, 146, 22]', '[-4, 146, 22]'),
- "twins stacked": ('while (taken.has(seat)) seat = (seat + 1) % order.length;', ''),
+ "twins stacked": ('    taken.add(seat);\n', ''),
  "name off its pirate": ('x: q.centre - w / 2', 'x: q.centre'),
  "helper takes name": ('const tabsFirst = [...crew.filter(a => a.pane), ...crew.filter(a => !a.pane)];', 'const tabsFirst = crew;'),
  "mist on state change": ('if (was && was.place !== p.place && !(atHome(was.place) && atHome(p.place))) {', 'if (was) {'),

@@ -11,7 +11,9 @@ export const boatFront = { x: 376, y: 204, w: 136, h: 72 };
 // The boat's edge curves up at both ends. Everyone sits with the same share of their height below it.
 const boatEdge = x => 243 - 0.0024 * (x - 455) ** 2;
 const belowEdge = 0.28;
-export const maxShown = 6;
+const maxShown = 6;
+// How many a place shows: one per seat, or six where nobody has an own seat.
+export const capacity = ({ seats }) => seats ? seats.front.length + seats.back.length : maxShown;
 export const sprite = { w: 64, h: 64, anchor: [27, 61] };
 // anchor: the point between the feet. size: how tall next to the others.
 export const members = {
@@ -194,9 +196,8 @@ function seated(shown, { size, front, back }) {
   const order = Object.keys(members), inFront = new Set(), behind = new Set();
   return shown.map(agent => {
     const own = Math.max(0, order.indexOf(agent.who));
-    const ahead = !inFront.has(own), taken = ahead ? inFront : behind;
-    let seat = own;
-    while (taken.has(seat)) seat = (seat + 1) % order.length;
+    const ahead = !inFront.has(own) || behind.size === back.length, taken = ahead ? inFront : behind;
+    const seat = back.map((_, i) => (own + i) % back.length).find(i => !taken.has(i)) ?? own;
     taken.add(seat);
     const [x, foot, line] = (ahead ? front : back)[seat];
     return { agent, x, foot, line, depth: ahead ? 1 : 0, size: ahead ? size : size * 0.8 };
@@ -208,7 +209,7 @@ export function arrange(crew, frame) {
   const placed = [], extra = {};
   for (const [name, p] of Object.entries(places)) {
     const all = crew.filter(a => p.states.includes(a.status) && !(name === "ship" && a.away)).sort(order(p.states));
-    const shown = all.slice(0, maxShown), n = shown.length;
+    const shown = all.slice(0, capacity(p)), n = shown.length;
     extra[name] = all.length - n;
     if (p.seats) {
       for (const { agent, x, foot, size, line, depth } of seated(shown, p.seats)) {
