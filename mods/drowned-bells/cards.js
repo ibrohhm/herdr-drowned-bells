@@ -1,6 +1,6 @@
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { age, captain, captainCard, captainTitle, cardBox, cardStandby, portrait, report, strip } from "./model.js";
+import { age, captain, captainCard, captainShort, captainTitle, cardBox, cardStandby, portrait, report, strip } from "./model.js";
 
 const art = "mods/drowned-bells/assets/";
 const words = { working: "Working", blocked: "Calling", error: "In trouble", done: "New result", idle: "Resting" };
@@ -28,13 +28,13 @@ function card(t, id, color, focused) {
 const spare = sails => div().absolute().top(0).left(0).size(1).opacity(0)
   .children(cardStandby(sails.values()).map(file => image(art + strip(file)).id("standby-" + file).absolute().size(1)));
 
-// The sidebar: every ship's captain, named after the workspace, with the crew below.
-export function crewCards(t, ships, sails, narrow, open, visit, film) {
+// The sidebar: every ship's captain and workspace, with the crew below.
+export function crewCards(t, ships, sails, names, narrow, open, visit, film) {
   const now = Date.now();
   const boss = ship => {
-    const { mood, target } = captain(ship.members), title = captainTitle(ship.name);
+    const { mood, target } = captain(ship.members), name = names.get(ship.id), title = captainTitle(name, ship.name);
     return {
-      title, color: t[loud[mood]] ?? (target ? t.done : t.muted), calls: mood === "blocked" || mood === "error",
+      name: captainShort(name), color: t[loud[mood]] ?? (target ? t.done : t.muted), calls: mood === "blocked" || mood === "error",
       face: size => captainFace(film, ship.id, mood, sails.get(ship.id), size),
       tip: `${title} \u00b7 go to ${target ? target.name : "this workspace"}`, go: () => target ? open(target) : visit(ship.id),
     };
@@ -66,11 +66,14 @@ export function crewCards(t, ships, sails, narrow, open, visit, film) {
     .children(ships.flatMap((ship, i) => {
       const crew = ship.members.map(sailor);
       if (ship.id === null) return crew;
-      const { title, color, calls, tip, go, face } = boss(ship);
+      const { name, color, calls, tip, go, face } = boss(ship);
       return [card(t, "card-captain-" + ship.id, calls ? color : ship.active ? t.input : null, false).when(i > 0, el => el.mt(7)).tooltip(tip).on_click(go)
         .child(face(44))
         .child(v_flex().flex_1().min_w(0)
-          .child(div().truncate().font_semibold().text_color(t.foreground).child(title))
-          .child(div().truncate().text_color(color).child(report(ship.members)))), ...crew];
+          .child(div().truncate().font_semibold().text_color(t.foreground).child(name))
+          
+          .child(h_flex().gap(5).text_size(11.5)
+            .child(div().min_w(0).truncate().text_color(t.muted).child(ship.name))
+            .child(div().flex_none().text_color(color).child("\u00b7 " + report(ship.members))))), ...crew];
     }));
 }

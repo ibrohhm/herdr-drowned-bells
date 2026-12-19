@@ -10,7 +10,7 @@ The window is a row with no system title bar; the macOS window buttons sit at `[
 
 - **Sidebar, left, 268px** (min 44, max 480, not resizable), on `chrome`:
   - **Top**, 46px, and **spaces** (weight 1, min 90): Herdr's own `sheet-side`.
-  - **Crew** (weight 3, min 90): a card per ship with its captain, then a smaller card per agent. Captain card: 44px picture, "Captain of <space>" in semibold, and one line: "1 needs you", or "1 working · 1 new result", or "All resting", or "Waiting for a crew". Crew card, 14px further in: 30px picture, the pirate's name, a status word (Working, Calling, In trouble, New result, Resting), how long, and the tab's name below. Coral border for blocked, violet for error.
+  - **Crew** (weight 3, min 90): a card per ship with its captain, then a smaller card per agent. Captain card: 44px picture, "Capt. <family name>" in semibold, and one smaller line: the space's name, cut off when there is no room, then "1 needs you", or "1 working · 1 new result", or "All resting", or "Waiting for a crew". Crew card, 14px further in: 30px picture, the pirate's name, a status word (Working, Calling, In trouble, New result, Resting), how long, and the tab's name below. Coral border for blocked, violet for error.
   - **Foot**, 32px: `sheet-side`.
 - **Right column:**
   - **Tabs**, 46px: Herdr's own `sheet-tabs`.

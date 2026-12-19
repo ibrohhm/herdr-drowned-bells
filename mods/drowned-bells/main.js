@@ -1,7 +1,7 @@
 import { View, div, image } from "gpui-kit";
 import { agents, checking, playSound, props, run, setAgentOrder, settings, spaces, terminals, theme, window } from "herdr";
 import { crewCards } from "./cards.js";
-import { arch, arrange, atHome, beat, bellLook, bigBerth, boatFront, captain, captainAt, captainBox, captainDeck, captainLook, captainName, captainOf, captainSpot, captainTitle, cast, cell, collect, decks, depthTime, farBerth, farBox, farCrew, farShip, fit, fleet, frameAt, hoist, labels, lamps, look, pose, lost, mist, mistAt, mistEnd, moorings, onShip, parts, picture, place, places, plateBox, plates, ports, reel, ringing, ringTime, sailTime, shipCaptain, shipDeck, shipFront, shipWater, sinkAt, sinkEnd, sinking, skyBand, skyLights, stage, standby, strip, tags, track, trips, voyages, waterBox, wave } from "./model.js";
+import { arch, arrange, atHome, beat, bellLook, bigBerth, boatFront, captain, captainAt, captainBox, captainDeck, captainLook, captainOf, captainSpot, captainTitle, cast, cell, collect, decks, depthTime, enlist, farBerth, farBox, farCrew, farShip, fit, fleet, frameAt, hoist, labels, lamps, look, pose, lost, mist, mistAt, mistEnd, moorings, onShip, parts, picture, place, places, plateBox, plates, ports, reel, ringing, ringTime, sailTime, shipCaptain, shipDeck, shipFront, shipWater, sinkAt, sinkEnd, sinking, skyBand, skyLights, stage, standby, strip, tags, track, trips, voyages, waterBox, wave } from "./model.js";
 
 const art = "mods/drowned-bells/assets/";
 const at = (el, b) => el.absolute().left(b.x).top(b.y).w(b.w).h(b.h);
@@ -49,6 +49,15 @@ export default class Harbor extends View {
     return sails;
   }
 
+  // A workspace keeps its captain after a restart.
+  nameCaptains(sails) {
+    let before = {};
+    try { before = JSON.parse(localStorage.getItem("captains") ?? "{}") ?? {}; } catch {}
+    const { names, saved } = enlist(sails, before);
+    if (!checking() && JSON.stringify(saved) !== JSON.stringify(before)) localStorage.setItem("captains", JSON.stringify(saved));
+    return names;
+  }
+
   resize(size, cx) {
     if (size.width === this.size.width && size.height === this.size.height) return;
     this.size = size;
@@ -61,10 +70,10 @@ export default class Harbor extends View {
   }
 
   cards(t, width) {
-    const all = spaces(), list = decks(this.castCrew(collect(agents(), terminals(), all)), all);
+    const all = spaces(), list = decks(this.castCrew(collect(agents(), terminals(), all)), all), sails = this.raiseSails(all);
     setAgentOrder(list.flatMap(ship => ship.members).filter(a => a.pane).map(a => a.address));
     return div().id("drowned-bells-cards").size_full().min_h(0).on_size_change((size, cx) => this.resize(size, cx))
-      .child(crewCards(t, list, this.raiseSails(all), width < 160, open, id => run("space.select", { id }), (file, b) => this.film(file, b)));
+      .child(crewCards(t, list, sails, this.nameCaptains(sails), width < 160, open, id => run("space.select", { id }), (file, b) => this.film(file, b)));
   }
 
   // Starts the mist for everyone who changed place, and the sea for everyone who left, with one redraw per step.
@@ -265,7 +274,7 @@ export default class Harbor extends View {
       root.child(at(image(art + "new.png"), { x: p.x + p.w * 0.4 - 8 * frame.scale, y: p.y - 12 * frame.scale, w: 16 * frame.scale, h: 16 * frame.scale }).opacity((stepOf(p)?.fresh ?? 1) * (p.agent.faded ? 0.5 : 1)));
 
     root.child(this.target("bell", place(frame, arch), calling ? "Go to the agent that has waited longest" : "Ring the bell", (_, cx) => calling ? open(boss.target) : this.ring(cx)));
-    const title = here ? captainTitle(here.name) : captainName;
+    const title = here ? captainTitle(this.nameCaptains(sails).get(here.id), here.name) : captainTitle();
     root.child(this.target("captain", maren, mate.target ? `${title} · go to ${mate.target.label}` : title, () => mate.target && open(mate.target)));
     for (const ship of ships) root.child(this.target("ship-" + ship.id, farBox(frame, ship.port), ship.about, () => run("space.select", { id: ship.id })));
     for (const p of near) root.child(this.target(p.agent.address, p, `${p.agent.whoName} · ${p.agent.label} · ${labels[p.agent.status]}`, () => open(p.agent)));

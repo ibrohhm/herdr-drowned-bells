@@ -10,7 +10,7 @@ Done and live:
 - **Sky:** the evening light wanders through the clouds. Three layers (`sky-0.png` to `sky-2.png`) brighten and fade at 7, 9.7 and 12.4 seconds.
 - **Slow steps:** floating, sky light, foam and the watching captains move about three times a second, on one shared beat. Cannon, scrubbing, bell and shouting keep their own speed. This took Herdr from about 39% of one core to 14% (measured 2026-12-19, Herdr in front).
 - **Ships:** one per workspace, six sail colors, up to six ships. They swap places, rise, sink, and use fog where they cannot sail. Names move with them.
-- **Captains:** one per ship, named after the workspace, coat in the sail color. Each calls only for the own ship.
+- **Captains:** one per ship, with an own name and a coat in the sail color. Each calls only for the own ship.
 - **Crew:** six pirates, sitting on the boat, sinking when their agent is gone, moving through dark mist.
 - **Animations:** every pirate has three: working (pier), calling (tower) and resting (boat and ship). The sidebar cards show the same ones. Resting moves on the shared beat, working and calling twice as fast.
 - **Sidebar:** grouped by ship, small crew cards, new results on the captain's line.
@@ -32,7 +32,7 @@ Ghost pirates raise lost bells from a drowned town. Each finished task raises on
 
 **The crews.** They woke as ghosts and cannot rest until every bell rings again. So they work at the old pier and raise the bells, one by one.
 
-**The captains.** Each captain gave the order to stay that night, and each went down with the ship. In death they look alike: the sea took their faces and names, and left only the color of their coats. So they go by the name of their ship. Only the oldest, in navy, still remembers being called Maren.
+**The captains.** Each captain gave the order to stay that night, and each went down with the ship. In death they look alike: the sea took their faces, and left only their names and the color of their coats. The oldest, in navy, is Maren Saltmarrow.
 
 **The fog.** Ghost ships don't always sail. When the way is blocked, they fade into the fog and come out somewhere else.
 
@@ -106,7 +106,18 @@ Until a member has art, a finished member stands in.
 ### The captains
 
 All share Maren's picture: lean ghost, dark pirate hat with copper trim and a cracked bell badge, seaweed in a tangled grey beard, eyepatch, one glowing teal eye, peg leg, dark navy cloak with mustard lining, hook with a teal lantern.
-Every ship has its own captain, named after the workspace (`Captain of agent team`): Maren's picture with a coat in the sail color (navy on the grey ship), the same near, far and in the sidebar. A captain stands at the front and calls only for the own ship; on a small ship with a glow. A captain goes down with the ship when its workspace is closed. First match wins:
+Every ship has its own captain: Maren's picture with a coat in the sail color (navy on the grey ship), the same near, far and in the sidebar. A captain stands at the front and calls only for the own ship; on a small ship with a glow. A captain goes down with the ship when its workspace is closed. | Coat | First captain | Second, when the coat repeats |
+|---|---|---|
+| Navy (grey sail) | Maren Saltmarrow | Orla Greytide |
+| Red | Corin Redwake | Tamsin Emberlow |
+| Gold | Odile Brasswater | Perrin Goldmere |
+| Blue | Jory Bluefathom | Wren Coldharbor |
+| Bone | Edda Palefoam | Lorcan Whitewrack |
+| Green | Silas Greenkelp | Hester Mosswick |
+
+A workspace keeps its captain, also after a restart. Names repeat only from the 13th workspace.
+
+First match wins:
 
 | Crew | Captain |
 |---|---|
@@ -117,7 +128,7 @@ Every ship has its own captain, named after the workspace (`Captain of agent tea
 | No agents | Same watching pose, alone, lantern dim |
 
 Click a captain on the big ship: goes to the agent of this workspace that has waited longest. If nobody needs you, opens the newest `done` one.
-Captains have no name tag in the harbor; hover shows `Captain of <workspace>`. Two animations: keeping watch, and shouting with the staff raised and a coral or violet lantern.
+Captains have no name tag in the harbor; hover shows `Captain Maren Saltmarrow · <workspace>`. Two animations: keeping watch, and shouting with the staff raised and a coral or violet lantern.
 
 ### More agents than members
 
@@ -241,8 +252,8 @@ Grouped by ship: a captain card per workspace, with a card per agent below. Our 
 
 ```
 +------------------------------+
-| [coat]  Captain of agent team|   captain card, coat in the sail color
-|         1 needs you          |   only the own crew
+| [coat]  Capt. Saltmarrow     |   captain card, coat in the sail color
+|         shop · 1 needs you   |   only the own crew
 +------------------------------+
   +----------------------------+
   | [Tobb]  Tobb  Calling   2m |   coral border
@@ -250,7 +261,7 @@ Grouped by ship: a captain card per workspace, with a card per agent below. Our 
   +----------------------------+
 ```
 
-- The captain's line: `1 needs you`, else `1 working · 1 new result`, else `All resting`.
+- The captain's line: the workspace, cut off when there is no room, then `1 needs you`, else `1 working · 1 new result`, else `All resting`.
 - Ships that call come first, the others keep the order of the workspaces. Inside a ship: needs you, working, done, idle.
 - The same tab has the same pirate in the sidebar and in the harbor.
 - Click a card: opens that agent. Click a captain: the own agent that has waited longest, else the newest `done`, else the workspace itself.

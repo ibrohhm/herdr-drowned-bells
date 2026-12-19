@@ -745,7 +745,30 @@ test("a captain keeps the coat color when the ship comes forward", () => {
       for (const f of [near, far]) assert.equal(size(f), 80 / 88, f);
     }
   }
-  assert.equal(m.captainTitle("lantern-dock"), "Captain of lantern-dock");
+});
+test("a captain is called by name, and the workspace stands next to it", () => {
+  assert.equal(m.captainShort("Corin Redwake"), "Capt. Redwake");
+  assert.equal(m.captainTitle("Corin Redwake", "lantern-dock"), "Captain Corin Redwake \u00b7 lantern-dock");
+  assert.equal(m.captainTitle(), "Captain Maren Saltmarrow", "without a ship, the oldest captain waits on the pier");
+});
+test("twelve workspaces have twelve captains, each in the own coat", () => {
+  const all = Object.values(m.captains).flat(); assert.deepEqual(Object.keys(m.captains), m.sails);
+  assert.equal(new Set(all.map(m.captainShort)).size, all.length, "short names tell captains apart");
+  const { sails } = m.hoist(Array.from({ length: 12 }, (_, i) => space("s" + i, i === 0))), { names } = m.enlist(sails);
+  assert.equal(new Set(names.values()).size, 12); for (const [id, name] of names) assert.ok(m.captains[sails.get(id)].includes(name), name);
+  assert.equal(names.get("s0"), "Maren Saltmarrow");
+  const more = m.enlist(new Map([["a", "red"], ["b", "red"], ["c", "red"]])).names; assert.ok(m.captains.red.includes(more.get("c")));
+});
+test("a workspace keeps its captain when others close, open or restart", () => {
+  const first = m.enlist(new Map([["a", "red"], ["b", "red"]])), saved = JSON.parse(JSON.stringify(first.saved)), second = first.names.get("b");
+  assert.notEqual(first.names.get("a"), second);
+  assert.equal(m.enlist(new Map([["b", "red"]]), saved).names.get("b"), second);
+  const later = m.enlist(new Map([["new", "red"], ["b", "red"]]), saved);
+  assert.equal(later.names.get("b"), second); assert.notEqual(later.names.get("new"), second); assert.equal(later.saved.a, saved.a);
+  const odd = m.enlist(new Map([["a", "blue"], ["b", "red"], ["c", "red"]]), { a: "Corin Redwake", b: "Corin Redwake", c: "Corin Redwake" }).names;
+  assert.ok(m.captains.blue.includes(odd.get("a")), "a new coat brings a new captain"); assert.notEqual(odd.get("b"), odd.get("c"));
+  const full = Object.fromEntries(Array.from({ length: 70 }, (_, i) => ["old" + i, "Corin Redwake"])), kept = m.enlist(new Map([["z", "red"]]), full).saved;
+  assert.equal(Object.keys(kept).length, 60); assert.ok(kept.z);
 });
 
 test("six workspaces all have a ship, three left and two right, and the seventh is a name", () => {

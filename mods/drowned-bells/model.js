@@ -304,7 +304,6 @@ export function tags(placed, frame, width, height, extra = {}) {
   return result;
 }
 
-export const captainName = "Captain Maren Saltmarrow";
 const captainArt = { w: 80, h: 88, anchor: [33, 84] };
 
 // Shouts with a coral or violet lantern while someone needs the person, else keeps watch.
@@ -569,7 +568,28 @@ export function shipCaptain({ k, sail }, mood) {
   if (k < 1) return `far-${sail}-${captainLook(mood)}`;
   return sail === "grey" ? captainLook(mood) : `near-${sail}-${captainLook(mood)}`;
 }
-export const captainTitle = ship => `Captain of ${ship}`;
+// Two captains per coat: from the seventh workspace on, coats repeat but names do not.
+export const captains = {
+  grey: ["Maren Saltmarrow", "Orla Greytide"], red: ["Corin Redwake", "Tamsin Emberlow"], gold: ["Odile Brasswater", "Perrin Goldmere"],
+  blue: ["Jory Bluefathom", "Wren Coldharbor"], bone: ["Edda Palefoam", "Lorcan Whitewrack"], green: ["Silas Greenkelp", "Hester Mosswick"],
+};
+export const captainTitle = (name = captains.grey[0], ship = null) => `Captain ${name}${ship === null ? "" : ` \u00b7 ${ship}`}`;
+export const captainShort = name => `Capt. ${name.split(" ").at(-1)}`;
+
+// Gives every workspace a captain with the right coat and keeps it, also when another workspace closes.
+export function enlist(sails, saved = {}) {
+  const chosen = new Map(), taken = new Set(), next = { ...saved };
+  for (const [id, sail] of sails) if (captains[sail].includes(saved[id]) && !taken.has(saved[id])) { chosen.set(id, saved[id]); taken.add(saved[id]); }
+  for (const [id, sail] of sails) {
+    if (chosen.has(id)) continue;
+    const pick = captains[sail].find(name => !taken.has(name)) ?? captains[sail][0];
+    chosen.set(id, pick);
+    taken.add(pick);
+    delete next[id];
+    next[id] = pick;
+  }
+  return { names: chosen, saved: Object.fromEntries(Object.entries(next).slice(-60)) };
+}
 
 // What the captain of one workspace sees: only the own crew.
 export const captainOf = (crew, id) => captain(crew.filter(a => a.home === id));
