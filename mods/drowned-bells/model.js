@@ -6,6 +6,8 @@ export const shipFront = { x: -300, y: 40, w: 276, h: 206 };
 // The crew's ship, down to the waterline: below it nothing is drawn, so it can go under. shipWater is its reflection and the rope.
 export const shipDeck = { x: -320, y: 0, w: 380, h: 246 };
 export const shipWater = { x: -320, y: 140, w: 380, h: 148 };
+// The small boat with its reflection, and the rope to the pier in the same box. It can sail, see voyage.
+export const boatBox = { x: 376, y: 184, w: 136, h: 92 };
 // The near side of the small boat: it hides the legs, so the pirates sit.
 export const boatFront = { x: 376, y: 204, w: 136, h: 72 };
 // The boat's edge curves up at both ends. Everyone sits with the same share of their height below it.
@@ -34,9 +36,14 @@ export const acts = {
   hodd: { work: { file: "hodd-work.webp", box: [4, -8, 72, 76] }, call: { file: "hodd-call.webp", box: [8, -24, 44, 88] }, rest: { file: "hodd-rest.webp", box: [4, 0, 48, 64] } },
 };
 const doing = { pier: "work", tower: "call" };
-export function look(who, place) {
-  return (place && acts[who]?.[doing[place] ?? "rest"]) || { file: `${who}.png`, box: [0, 0, sprite.w, sprite.h] };
+// left: turned around, for the ships that look to the left.
+export function look(who, place, left = false) {
+  const own = (place && acts[who]?.[doing[place] ?? "rest"]) || { file: `${who}.png`, box: [0, 0, sprite.w, sprite.h] }, [x, y, w, h] = own.box;
+  return left ? { file: "left-" + own.file, box: [sprite.w - x - w, y, w, h] } : own;
 }
+// The crew on the moving boat, in five views: looking left, left from behind, from behind, right from behind, right.
+export const views = who => ({ file: `${who}-views.webp`, box: [-8, 0, 80, 64] });
+export const gaze = way => way > 0.75 ? 0 : way > 0.25 ? 1 : way >= -0.25 ? 2 : way >= -0.75 ? 3 : 4;
 // Where the picture goes when the sprite's box is b.
 export function pose(b, [x, y, w, h]) {
   const kx = b.w / sprite.w, ky = b.h / sprite.h;
@@ -82,7 +89,7 @@ export const dropping = elapsed => 1 - Math.min(1, Math.max(0, elapsed / dropTim
 // The pile while its last boxes fall: the others lie as before until they land. late: from dropping.
 export function falling(sizes, fresh, late) {
   if (!late) return piled(sizes);
-  const old = sizes.length - fresh;
+  const old = Math.max(0, sizes.length - fresh);
   return [...piled(sizes.slice(0, old)), ...piled(sizes).filter(b => b.i >= old).map(b => ({ ...b, y: b.y - 60 * late }))];
 }
 
@@ -93,7 +100,74 @@ export function dayOf(time) {
   return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
 }
 
+// The boat takes the boxes away: they hop on board one by one, the boat turns around, sails out to the right, stays away for a while, comes back empty and swings back to how it lay. On the way it is seen from the side.
+export const hopTime = 450, hopGap = 130, turnStep = 160, outTime = 14000, awayTime = 1000, backTime = 14000, settleStep = 220, firstLook = 3000;
+
+// How far along the boat points in every picture of the turn. 1: to the pier, 0: away from the viewer, -1: to the open sea.
+const turnWays = [0.88, 0.8, 0.67, 0.47, 0.34, 0.2, 0.1, 0, -0.1, -0.2, -0.34, -0.47, -0.67, -0.8, -0.88, -0.93, -0.97, -0.99, -1];
+export const turnTime = turnWays.length * turnStep;
+// How many pictures bring it from the side back to how it lies at the pier. They follow those of the turn.
+const settles = 4;
+// The moving pictures of the trip, ready before it starts.
+export const boatActs = ["boat-turn.webp", "boat-turn-front.webp", "boat-sail.webp", "boat-sail-away.webp", "boat-side-front.png", "boat-side-front-away.png", ...Object.keys(members).map(who => views(who).file)];
+
+// The share of the way out after t ms: the boat gathers speed, then keeps it. On the way back the same in reverse, so it slows down at the pier.
+const gather = 2500;
+export const glideStep = 500;
+const gone = t => (t < gather ? t * t / (2 * gather) : t - gather / 2) / (outTime - gather / 2);
+
+// What the boat does so long after the start with n boxes to load, and when that changes. null: it lies at the pier.
+export function voyage(elapsed, n) {
+  const loaded = (Math.max(1, n) - 1) * hopGap + hopTime + 250;
+  let end = 0;
+  for (const [phase, time] of [["load", loaded], ["turn", turnTime], ["out", outTime], ["away", awayTime], ["back", backTime], ["settle", settles * settleStep]]) {
+    end += time;
+    // Its front points to the sea on the way out, and to the pier when it comes back.
+    if (elapsed < end && phase === "turn") {
+      const spent = elapsed - end + time, frame = Math.floor(spent / turnStep);
+      return { phase, frame, way: turnWays[frame], gaze: gaze(turnWays[frame]), wait: turnStep - spent % turnStep };
+    }
+    if (elapsed < end && phase === "settle") {
+      const spent = elapsed - end + time, k = Math.floor(spent / settleStep);
+      return { phase, frame: turnWays.length + k, way: 1, gaze: k < settles / 2 ? 0 : null, wait: settleStep - spent % settleStep };
+    }
+    if (elapsed < end && (phase === "out" || phase === "back")) {
+      const spent = elapsed - end + time, next = Math.min(time, (Math.floor(spent / glideStep) + 1) * glideStep);
+      return { phase, way: phase === "out" ? -1 : 1, gaze: phase === "out" ? 4 : 0, out: phase === "out" ? gone(next) : gone(time - next), wait: next - spent };
+    }
+    if (elapsed < end) return { phase, wait: end - Math.max(0, elapsed), way: phase === "away" ? -1 : 1, gaze: phase === "away" ? 4 : null, out: phase === "away" ? 1 : 0 };
+  }
+  return null;
+}
+
+// The boxes are on board until the boat is out of sight. It comes back without them.
+export const laden = phase => phase === "load" || phase === "turn" || phase === "out";
+
+// Where something on the boat moves to when the boat turns. x: its middle in the scene. Seen from behind, the stern is nearer and so lower than the bow.
+export function swing(x, way) {
+  const along = x - (boatBox.x + boatBox.w / 2), side = Math.sqrt(1 - way * way);
+  return { x: along * (way - 1), y: side * (along * 0.22 - 6) };
+}
+
+// The boxes between pier and boat. The last one drawn goes first, so nothing is pulled out from under another. hop: 0 on the pier, 1 on board.
+export function loading(sizes, elapsed) {
+  const lies = piled(sizes), n = lies.length;
+  return lies.map((b, k) => {
+    const turn = n - 1 - k, hop = Math.min(1, Math.max(0, (elapsed - turn * hopGap) / hopTime)), to = cargoSpot(turn, sizes[b.i]);
+    const mid = (from, aim) => from + (aim - from) * hop;
+    return { hop, x: mid(b.x, to.x), y: mid(b.y, to.y) - 4 * 26 * hop * (1 - hop), w: mid(b.w, to.w), h: mid(b.h, to.h) };
+  });
+}
+
+// Five boxes stand on the boat's floor, the others on top. They are drawn a little smaller, so two fit under the roof.
+function cargoSpot(turn, size) {
+  const scale = boxSizes[size] * 0.75, low = turn < 5, x = low ? 407 + turn * 17 : 415 + (turn - 5) * 17;
+  const { w, h } = boxAt(0, 0, 0, scale);
+  return { x: x - w / 2, y: boatEdge(x) + 2 - (low ? 0 : 12) - h, w, h };
+}
+
 // One box for every tab whose agent stopped working without needing the person. Helpers do not count.
+// old: sizes of boxes from earlier days that nobody has shipped. shipped: how many of today's boxes the boat has taken.
 // work: since when each agent works, and how long it worked before it had to wait. A box holds its size, its workspace and that workspace's name.
 export function pack(saved, work, crew, now, today) {
   const next = new Map(), fresh = [];
@@ -104,8 +178,24 @@ export function pack(saved, work, crew, now, today) {
     else if (a.status === "blocked" || a.status === "error") { if (was) next.set(a.address, { since: null, spent }); }
     else if (busy && a.pane) fresh.push([boxSize(spent), a.home, a.space]);
   }
-  const boxes = saved?.day === today && Array.isArray(saved.boxes) ? saved.boxes.filter(b => Array.isArray(b) && b[0] in boxSizes) : [];
-  return { work: next, boxes: [...boxes, ...fresh], fresh: fresh.length };
+  const stored = (Array.isArray(saved?.boxes) ? saved.boxes : []).filter(b => Array.isArray(b) && b[0] in boxSizes), gone = Math.min(stored.length, Math.max(0, Math.floor(saved?.shipped) || 0));
+  const before = (Array.isArray(saved?.old) ? saved.old : []).filter(size => size in boxSizes), same = saved?.day === today;
+  return {
+    work: next, fresh: fresh.length, boxes: [...same ? stored : [], ...fresh], shipped: same ? gone : 0,
+    old: same ? before : [...before, ...stored.slice(gone).map(([size]) => size)],
+  };
+}
+
+// Everything on the pier, oldest first.
+export const waiting = ({ old, boxes, shipped }) => [...old, ...boxes.slice(shipped).map(([size]) => size)];
+
+// The sign above the pile. null: nothing to tell.
+export function signText({ old, boxes, shipped }) {
+  const here = boxes.length - shipped, parts = [];
+  if (old.length) parts.push(`${old.length} from before`);
+  if (here) parts.push(`${here} ${here === 1 ? "box" : "boxes"}`);
+  if (shipped) parts.push(`${shipped} shipped${here || old.length ? "" : " today"}`);
+  return parts.length ? parts.join(" \u00b7 ") : null;
 }
 
 // What the pile says under the pointer. A workspace that is gone keeps its boxes and its name.
@@ -380,8 +470,8 @@ export function captainLook(mood) {
 export const captainCard = (mood, sail = "grey") => `card-${sail === "grey" ? "" : sail + "-"}${captainLook(mood)}`;
 
 // The captain's picture is larger than a crew sprite: it has room for the hat and the raised staff.
-export function captainBox(frame, { x, foot, size } = captainSpot) {
-  return place(frame, { x: x - captainArt.anchor[0] * size, y: foot - captainArt.anchor[1] * size, w: captainArt.w * size, h: captainArt.h * size });
+export function captainBox(frame, { x, foot, size, left } = captainSpot) {
+  return place(frame, { x: x - (left ? captainArt.w - captainArt.anchor[0] : captainArt.anchor[0]) * size, y: foot - captainArt.anchor[1] * size, w: captainArt.w * size, h: captainArt.h * size });
 }
 
 const urgency = ["blocked", "error", "working", "done", "idle"];
@@ -596,16 +686,22 @@ export function farBox(frame, { x, y, size }) {
 // The resting crew of the small ships, as sprite boxes. Three fit on each.
 export function farCrew(ships, frame) {
   return ships.flatMap(({ port, resting, slot }) => resting.slice(0, farShip.seats.length).map((agent, k) => {
-    const who = members[agent.who] ?? { anchor: sprite.anchor, size: 1 }, [x, foot] = farShip.seats[k];
-    return { agent, place: `far-${slot}`, depth: 1, foot: frame.y + (port.y + foot * port.size) * frame.scale, ...stand(frame, port.x + x * port.size, port.y + foot * port.size, 0.375 * port.size * who.size, who.anchor) };
+    const who = members[agent.who] ?? { anchor: sprite.anchor, size: 1 }, left = looksLeft(port), [seat, foot] = farShip.seats[k], x = left ? farShip.w - seat : seat;
+    return { agent, place: `far-${slot}`, left, depth: 1, foot: frame.y + (port.y + foot * port.size) * frame.scale, ...stand(frame, port.x + x * port.size, port.y + foot * port.size, 0.375 * port.size * who.size, left ? [sprite.w - who.anchor[0], who.anchor[1]] : who.anchor) };
   }));
 }
 
+// Ships in the sea on the right look to the left, so every ship looks at the harbor.
+const shore = 200;
+export const looksLeft = ({ x }) => x >= shore;
+// The same picture of a small ship, turned around where it must be.
+export const facing = ({ left }, file) => left ? "left-" + file : file;
+
 // A berth is where a ship lies: its corner in the scene and its scale. The parts are measured on the big ship.
 export const bigBerth = { x: -300, y: 44, k: 1 };
-export const farBerth = ({ x, y, size }) => ({ x, y, k: size / 2 });
+export const farBerth = ({ x, y, size }) => ({ x, y, k: size / 2, left: looksLeft({ x }) });
 export const parts = { big: { x: -20, y: -44, w: 380, h: 246 }, bigFront: { x: 0, y: -4, w: 276, h: 206 }, far: { x: 0, y: 0, w: 352, h: 232 }, wake: { x: -12, y: 194, w: 312, h: 30 } };
-export const onShip = (berth, { x, y, w, h }) => ({ x: berth.x + x * berth.k, y: berth.y + y * berth.k, w: w * berth.k, h: h * berth.k });
+export const onShip = (berth, { x, y, w, h }) => ({ x: berth.x + (berth.left ? parts.far.w - x - w : x) * berth.k, y: berth.y + y * berth.k, w: w * berth.k, h: h * berth.k });
 
 // Moments of a trip in ms. go: the ship starts (the crew has faded), come: it shows at the new place, land: it lies still, crew: the crew is back.
 export const trips = {
@@ -615,7 +711,7 @@ export const trips = {
   sink: { go: 40, over: 3300 },
 };
 export const sailTime = 1450, depthTime = 2600;
-const crewFirst = 1000, frontFree = 2400, shore = 200;
+const crewFirst = 1000, frontFree = 2400;
 const still = (a, b) => a.x === b.x && a.y === b.y && a.k === b.k;
 
 export function stage(trip, now) {
@@ -674,9 +770,9 @@ export function plates(berth, trip, now) {
 }
 
 // Every ship has a captain: on the small pier for the near ship, else on board at the front. The coat has the color of the sail, near and far. The grey ship's captain wears navy.
-export const captainAt = ({ x, y, k }) => k === 1 ? captainSpot : ({ x: x + (captainDeck.x - bigBerth.x) * k, foot: y + (captainDeck.foot - bigBerth.y) * k, size: captainDeck.size * k });
-export function shipCaptain({ k, sail }, mood) {
-  if (k < 1) return `far-${sail}-${captainLook(mood)}`;
+export const captainAt = ({ x, y, k, left = false }) => k === 1 ? captainSpot : ({ left, x: x + (left ? parts.far.w - captainDeck.x + bigBerth.x : captainDeck.x - bigBerth.x) * k, foot: y + (captainDeck.foot - bigBerth.y) * k, size: captainDeck.size * k });
+export function shipCaptain({ k, sail, left }, mood) {
+  if (k < 1) return `${left ? "left-" : ""}far-${sail}-${captainLook(mood)}`;
   return sail === "grey" ? captainLook(mood) : `near-${sail}-${captainLook(mood)}`;
 }
 // Two captains per coat: from the seventh workspace on, coats repeat but names do not.
@@ -725,7 +821,8 @@ export const beat = 300;
 const shoutTimes = [130, 90, 100, 170, 120, 130, 120, 170, 120, 130, 120, 200, 110, 130];
 const half = beat / 2; // working and calling: twice as fast, so every other step falls on the beat
 const reels = {
-  "bell-swing.webp": Array(12).fill(90), "wake.webp": Array(8).fill(beat), "ripple.webp": Array(14).fill(85),
+  "bell-swing.webp": Array(12).fill(90), "wake.webp": Array(8).fill(beat), "boat-sail.webp": Array(8).fill(beat), "boat-sail-away.webp": Array(8).fill(beat),
+  "boat-turn.webp": [...turnWays.map(() => turnStep), ...Array(settles).fill(settleStep)], "boat-turn-front.webp": [...turnWays.map(() => turnStep), ...Array(settles).fill(settleStep)], "ripple.webp": Array(14).fill(85),
   "tobb-fire.webp": [2600, 150, 150, 170, 260, 80, 90, 130, 160, 180, 220],
   "nix-scrub.webp": [120, 100, 130, 150, 120, 120, 100, 130, 150, 120, 120, 100, 130, 150, 120, 900, 350],
   "tobb-call.webp": [600, ...Array(12).fill(half)], "tobb-rest.webp": [1200, 300, 300, 300, 600, 600, 600, 300, 300, 300, 300, 300],
@@ -737,7 +834,7 @@ const reels = {
   "maren-watch.webp": Array(12).fill(beat), "maren-shout-blocked.webp": shoutTimes, "maren-shout-error.webp": shoutTimes,
 };
 // The frame times of an animated picture, or undefined for a still one. Captains share theirs in every coat and size.
-export const reel = file => reels[file.replace(/^.*(?=maren-)/, "")];
+export const reel = file => file.endsWith("-views.webp") ? Array(5).fill(turnStep) : reels[file.replace(/^.*(?=maren-)|^left-/, "")];
 export const strip = file => reel(file) ? file.replace(".webp", "-strip.png") : file;
 // How wide a frame and the gap after it are, next to the frame.
 export const cell = 17 / 16;

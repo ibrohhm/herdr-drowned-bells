@@ -1,5 +1,5 @@
 # Moves the piers in sea.png: the small one goes beside the ship for the captain, the long one gets two more bays, and the barrel and the
-# crate make room for Hodd's boxes. Ties the ship's rope to the new place. Writes harbor.png and crate.png. Run it after ship_layers.py.
+# crate make room for Hodd's boxes. Ties the ship's rope to the new place. Writes crate.png. Run it after ship_layers.py, and boat.py after it.
 import pathlib, subprocess, sys
 A = pathlib.Path(__file__).resolve().parent.parent/"mods/drowned-bells/assets"
 W, H, OX, OY = 1800, 508, 803, 110                         # 0, 0 of the scene is this far into the picture
@@ -57,6 +57,4 @@ def tie(x, y, c): i = ((y-140)*w+x+320)*4; water[i:i+4] = bytes((*c, 255))
 for i in range(120):
     t = i/119; x, y = round(-44+4*t), round(158+44*t); tie(x+1, y, (44,34,28)); tie(x, y, (112,86,58))
 write("ship-water.png", water, w, h, "rgba")
-subprocess.run(["ffmpeg","-v","error","-y"]+[a for f in ("sea","ship","ship-water","ship-front") for a in ("-i", str(A/f"{f}.png"))]+["-filter_complex",
-    "[0][1]overlay=966:220:format=gbrp[a];[a][3]overlay=1006:300:format=gbrp[b];[b][2]overlay=966:500:format=gbrp,format=rgba","-frames:v","1",str(A/"harbor.png")],check=True)
 subprocess.run(["ffmpeg","-v","error","-y","-i",str(A/"hodd-work-strip.png"),"-vf","crop=104:80:180:212","-frames:v","1",str(A/"crate.png")],check=True)

@@ -19,7 +19,7 @@
 
 Your agents become ghost pirates and your spaces become their ships. One look at the harbor tells you who works, who rests and who needs you.
 
-<p align="center"><img src="docs/overview.png" alt="The harbor: a big ship with a lookout, three small ships, four pirates at work with a box, a quill, a hammer and a pot, one firing a flare at the bell tower and one on the small boat" width="1000"></p>
+<p align="center"><img src="docs/overview.png" alt="The harbor: a big ship with a lookout, its captain on a small pier, three small ships looking at the harbor, four pirates at work with a quill, a hammer, a pot and a pile of boxes, one firing a flare at the bell tower and one on the small boat" width="1000"></p>
 
 - **Agents:** Tobb, Isolde, Sister Brine, Old Ladle, Nix and Hodd. Where they stand is what they do.
   - **Working:** on the pier. Tobb fires the cannon, Isolde draws on the map, Brine hammers a bell, Ladle stirs the pot, Nix scrubs the planks and Hodd lifts boxes.
@@ -31,7 +31,7 @@ Your agents become ghost pirates and your spaces become their ships. One look at
 - **Captains:** every ship has one, with a name and a coat in the color of its sail. The captain of the workspace you are in stands on the small pier beside the ship, the others stay on board. The captain shouts when the crew needs you.
 - **Sidebar:** the crew, grouped by ship. Each card shows the pirate, what they do, for how long, and the name of the tab.
 - **The bell:** click it. If someone is calling, it takes you to the agent that has waited longest. If not, it just rings.
-- **Today's boxes:** Hodd packs every finished task into a box at the end of the pier. Small is under 2 minutes of work, medium under 10, big is more. Hover over the pile for each workspace's share. It is empty again at five in the morning.
+- **Today's boxes:** Hodd packs every finished task into a box at the end of the pier. Small is under 2 minutes of work, medium under 10, big is more. Hover over the pile for each workspace's share. Click it, and the small boat ships all boxes and comes back empty. A new day starts at five in the morning: boxes from before leave by themselves when you first look at the harbor.
 - **Evening light:** it wanders slowly through the clouds.
 
 <p align="center"><img src="docs/sidebar.png" alt="The sidebar: captains of four ships with their crew below" width="268"></p>
@@ -51,6 +51,7 @@ You are the Bell Keeper, the last living person in the harbor. Ghosts can do the
 | A captain's card | The same for that ship, or else goes to the space |
 | A small ship | Goes to that space |
 | The bell | Goes to the agent that has waited longest, or else rings |
+| The pile of boxes | The small boat ships them |
 
 Hover over a pirate or a card for the character sheet: job, quest, level, stamina and more.
 
@@ -122,7 +123,7 @@ python3 tools/breaks.py      # breaks the rules on purpose and checks that the t
 
 ## Credits
 
-The art began as AI-generated pictures: the crew with [PixelLab](https://www.pixellab.ai), the harbor with ChatGPT. The scripts in `tools/` then edited, recolored and animated them, and drew the rest. The tabs, the pane headers and the list of spaces are Herdr's own.
+The art began as AI-generated pictures: the crew and the boat's trip with [PixelLab](https://www.pixellab.ai), the harbor with ChatGPT. The scripts in `tools/` then edited, recolored and animated them, and drew the rest. The tabs, the pane headers and the list of spaces are Herdr's own.
 
 ## License
 

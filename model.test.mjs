@@ -432,7 +432,7 @@ test("on the boat the near side hides the legs of everyone in front, and nothing
     let rim = p.foot; while (solid(x, rim - 0.5)) rim -= 0.5;
     const hidden = (p.foot - rim) / p.h;
     assert.ok(hidden > 0.2 && hidden < 0.36, `${who} ${n}: ${hidden}`);
-    assert.ok(solid(x, p.y + p.h), `${who} ${n}: feet below the boat`);
+    assert.ok(solid(x, p.foot), `${who} ${n}: feet below the boat`);
   }
 });
 test("names on the boat never cover a pirate", () => {
@@ -595,12 +595,12 @@ test("the whole ship, its lights and its crew fit in the part that sinks", () =>
   for (const [x, y, r] of m.lamps.filter(([x]) => x < 0)) assert.ok(x - r >= d.x && x + r <= d.x + d.w && y + r <= d.y + d.h);
   for (const who of everyone) for (const p of m.arrange(resting(who, who), one).placed) assert.ok(p.x >= d.x && p.y >= d.y && p.x + p.w <= d.x + d.w, who);
 });
-test("sea, ship and water together are the whole harbor", { skip: !!process.env.MODEL }, () => {
+test("sea, ship, water and boat together are the whole harbor", { skip: !!process.env.MODEL }, () => {
   const art = name => fileURLToPath(new URL("./mods/drowned-bells/assets/" + name, import.meta.url)), p = m.picture;
   const raw = args => execFileSync("ffmpeg", ["-v", "error", ...args, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { maxBuffer: 1 << 27 });
-  const at = b => `${(b.x - p.x) * 2}:${(b.y - p.y) * 2}`;
-  const now = raw(["-i", art("sea.png"), "-i", art("ship.png"), "-i", art("ship-water.png"), "-i", art("ship-front.png"), "-filter_complex",
-    `[0][1]overlay=${at(m.shipDeck)}:format=gbrp[a];[a][3]overlay=${at(m.shipFront)}:format=gbrp[b];[b][2]overlay=${at(m.shipWater)}:format=gbrp`]);
+  const layers = [["ship", m.shipDeck], ["ship-front", m.shipFront], ["ship-water", m.shipWater], ["boat-rope", m.boatBox], ["boat", m.boatBox]];
+  const now = raw(["-i", art("sea.png"), ...layers.flatMap(([name]) => ["-i", art(name + ".png")]), "-filter_complex",
+    layers.map(([, b], i) => `[${i ? "s" + i : 0}][${i + 1}]overlay=${(b.x - p.x) * 2}:${(b.y - p.y) * 2}:format=gbrp${i < 4 ? `[s${i + 1}]` : ""}`).join(";")]);
   assert.ok(now.equals(raw(["-i", art("harbor.png")])));
 });
 
@@ -1030,5 +1030,119 @@ test("while a box falls, the others do not move, and it lands in its place", () 
     assert.deepEqual(list.slice(0, -1), m.piled(sizes.slice(0, last)));
     assert.deepEqual(list.at(-1), { ...m.piled(sizes).find(b => b.i === last), y: m.piled(sizes).find(b => b.i === last).y - 30 });
     assert.deepEqual(m.falling(sizes, 1, 0), m.piled(sizes));
+  }
+});
+test("boxes nobody shipped stay for the next days, and today starts at zero", () => {
+  const night = m.pack({ day: "d", boxes: [[2, "a", "Alpha"], [0, "a", "Alpha"], [1, "b", "Beta"]], shipped: 1, old: [2] }, new Map(), [], 1, "e");
+  assert.deepEqual([night.old, night.boxes, night.shipped], [[2, 0, 1], [], 0]); assert.deepEqual(m.waiting(night), [2, 0, 1]);
+  const next = m.pack({ day: "e", ...night }, works(["t", 0]), [tab("t", "done", 1)], 1, "e");
+  assert.deepEqual([next.old, next.boxes.length, next.shipped], [[2, 0, 1], 1, 0]); assert.deepEqual(m.waiting(next), [2, 0, 1, 0]);
+  assert.deepEqual(m.pack({ day: "e", ...next }, new Map(), [], 1, "h").old, [2, 0, 1, 0], "days later nothing is lost");
+  assert.deepEqual(m.pack({ day: "d", boxes: [[2, "a", "Alpha"]] }, new Map(), [], 1, "d"), { work: new Map(), fresh: 0, boxes: [[2, "a", "Alpha"]], shipped: 0, old: [] }, "a store from before the boat could sail");
+});
+test("shipped boxes leave the pier but still count for today", () => {
+  const { boxes, shipped, old } = m.pack({ day: "d", boxes: [[2, "a", "Alpha"], [0, "a", "Alpha"]], shipped: 2, old: [] }, works(["t", 0]), [tab("t", "done", 1)], 1, "d");
+  assert.deepEqual(m.waiting({ boxes, shipped, old }), [0]); assert.match(m.boxNews(boxes, [{ id: "a", name: "Alpha" }]), /^3 tasks/);
+  for (const bad of ["2x", -4, null, 99, NaN]) { const { shipped } = m.pack({ day: "d", boxes: [[0, "a", "A"]], shipped: bad }, new Map(), [], 1, "d"); assert.ok(shipped === 0 || shipped === 1, String(bad)); }
+  assert.deepEqual(m.pack({ day: "d", old: [7, "x", 1, null] }, new Map(), [], 1, "d").old, [1]);
+});
+test("the sign tells what is here, what is shipped and what is from before", () => {
+  const sign = (old, here, shipped) => m.signText({ old: Array(old).fill(0), boxes: Array(here + shipped).fill([0, "a", "A"]), shipped });
+  assert.equal(sign(0, 0, 0), null); assert.equal(sign(0, 1, 0), "1 box"); assert.equal(sign(0, 12, 0), "12 boxes");
+  assert.equal(sign(0, 0, 12), "12 shipped today"); assert.equal(sign(0, 3, 12), "3 boxes \u00b7 12 shipped");
+  assert.equal(sign(4, 0, 0), "4 from before"); assert.equal(sign(4, 2, 1), "4 from before \u00b7 2 boxes \u00b7 1 shipped");
+});
+test("the boat loads, sails out, stays away, comes back and then lies still", () => {
+  for (const n of [1, 9]) {
+    const seen = []; let t = 0;
+    for (let v; (v = m.voyage(t, n)); t += v.wait) { assert.ok(v.wait > 0); if (seen.at(-1) !== v.phase) seen.push(v.phase); assert.equal(m.voyage(t + v.wait - 1, n).phase, v.phase); }
+    assert.deepEqual(seen, ["load", "turn", "out", "away", "back", "settle"]); assert.deepEqual(seen.filter(m.laden), ["load", "turn", "out"]); assert.ok(!m.laden(undefined)); assert.ok(t > 30000 && t < 36000, String(t));
+    assert.equal(m.voyage(1e12, n), null); assert.equal(m.voyage(-50, n).phase, "load");
+    const sails = m.voyage(0, n).wait; assert.ok(m.loading(Array(n).fill(2), sails).every(b => b.hop === 1), "nobody sails before everything is on board");
+  }
+});
+test("boxes hop from the pier to the boat one after another, the top ones first", () => {
+  for (const sizes of [[1], Array(9).fill(2), [0, 2, 1, 0, 2, 1, 0, 1, 2], Array(30).fill(0)]) {
+    const lies = m.piled(sizes), boat = m.boatBox;
+    assert.deepEqual(m.loading(sizes, 0).map(({ hop, ...b }) => b), lies.map(({ i, ...b }) => b)); assert.equal(m.loading(sizes, 0).length, lies.length);
+    const mid = m.loading(sizes, m.hopGap * 1.5); for (let i = 1; i < mid.length; i++) assert.ok(mid[i].hop >= mid[i - 1].hop);
+    const aboard = m.loading(sizes, 1e6);
+    for (const b of aboard) assert.ok(b.x > boat.x + 18 && right(b) < boat.x + boat.w - 18 && b.y > 205 && b.y + b.h < 247, JSON.stringify(b));
+    assert.equal(new Set(aboard.map(b => `${b.x + b.w / 2} ${b.y + b.h}`)).size, aboard.length, "every box has an own place");
+  }
+});
+test("a box packed while the boat is loading never breaks the pile", () => {
+  assert.equal(m.falling([0, 0, 0], 4, 0.5).length, 3); assert.deepEqual(m.falling([], 2, 0.5), []);
+});
+test("the boat turns around picture by picture, sails out front first and comes back front first", () => {
+  const start = m.voyage(0, 1).wait, at = t => m.voyage(start + t, 1), out = m.turnTime + m.outTime + m.awayTime;
+  assert.equal(m.voyage(start - 1, 1).way, 1); assert.equal(at(m.turnTime).way, -1); assert.equal(at(out - 1).way, -1); assert.equal(at(out).way, 1);
+  const n = m.turnTime / m.turnStep, turn = Array.from({ length: n }, (_, i) => at(i * m.turnStep));
+  assert.deepEqual(turn.map(v => v.frame), turn.map((_, i) => i)); assert.equal(at(m.turnTime - 1).frame, n - 1); assert.equal(at(m.turnStep + 10).wait, m.turnStep - 10);
+  for (let i = 1; i < n; i++) assert.ok(turn[i].way < turn[i - 1].way); assert.equal(turn[n - 1].way, -1); assert.ok(Math.abs(turn[7].way) < 1e-9);
+});
+test("the boat sails at a steady, slow speed, with a soft start and a soft stop", () => {
+  const start = m.voyage(0, 1).wait + m.turnTime, steps = from => Array.from({ length: m.outTime / m.glideStep }, (_, i) => m.voyage(start + from + i * m.glideStep, 1).out);
+  const out = [0, ...steps(0)], back = [1, ...steps(m.outTime + m.awayTime)], moves = out.slice(1).map((v, i) => v - out[i]);
+  assert.equal(out.at(-1), 1); assert.equal(back.at(-1), 0); out.forEach((v, i) => assert.ok(Math.abs(v - back[back.length - 1 - i]) < 1e-9));
+  assert.ok(moves.every(v => v > 0)); assert.ok(moves[0] < moves.at(-1) / 4); assert.ok(Math.max(...moves) < 1.25 / moves.length, "never much faster than on average");
+  assert.equal(m.voyage(start + m.outTime + 1, 1).out, 1); assert.equal(m.voyage(0, 1).out, 0); assert.ok(m.outTime >= 14000 && m.backTime === m.outTime);
+});
+test("everyone on board turns with the boat and never leaves it", () => {
+  const mid = m.boatBox.x + m.boatBox.w / 2;
+  for (const x of [mid - 45, mid, mid + 45]) {
+    assert.deepEqual([m.swing(x, 1).x, m.swing(x, 1).y].map(Math.abs), [0, 0]); assert.equal(x + m.swing(x, -1).x, 2 * mid - x); assert.equal(Math.abs(m.swing(x, -1).y), 0); assert.equal(x + m.swing(x, 0).x, mid);
+  }
+  assert.ok(m.swing(mid + 45, 0).y > m.swing(mid - 45, 0).y, "seen from behind, the stern is nearer");
+});
+test("the pictures of the trip fit the boat", { skip: !!process.env.MODEL }, () => {
+  const w = m.boatBox.w * 2, h = m.boatBox.h * 2, wide = w * m.cell, dot = (p, n, x, y) => p.px.subarray((y * p.w + n * wide + x) * 4, (y * p.w + n * wide + x) * 4 + 4);
+  for (const f of m.boatActs.filter(f => m.reel(f) && f.startsWith("boat-"))) { const p = opened(m.strip(f)); assert.deepEqual([p.w, p.h], [wide * m.reel(f).length, h], f); }
+  const sail = opened("boat-sail-strip.png"), away = opened("boat-sail-away-strip.png"), turn = opened("boat-turn-strip.png"), hides = opened("boat-turn-front-strip.png");
+  const near = opened("boat-side-front.png"), back = opened("boat-side-front-away.png"), all = m.reel("boat-turn.webp").length;
+  for (let y = 0; y < h; y += 5) for (let x = 0; x < w; x += 2) {
+    for (let n = 0; n < 8; n++) assert.ok(dot(sail, n, x, y).equals(dot(away, n, w - 2 - x, y)), "turned around on the way out");
+    assert.ok(dot(near, 0, x, y).equals(dot(back, 0, w - 2 - x, y)));
+    if (dot(near, 0, x, y)[3] && y < 124 && x < 240) for (let n = 0; n < 8; n++) assert.ok(dot(near, 0, x, y).equals(dot(sail, n, x, y)), `the near side never jumps ${x} ${y}`);
+    for (let n = 0; n < all; n++) if (dot(hides, n, x, y)[3]) assert.ok(dot(hides, n, x, y).equals(dot(turn, n, x, y)), "what hides the crew is part of the boat");
+  }
+  const width = n => { let lo = w, hi = 0; for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (dot(turn, n, x, y)[3] === 255) { lo = Math.min(lo, x); hi = Math.max(hi, x); } return hi - lo; };
+  assert.ok(width(7) < width(0) / 2 && width(7) < width(14) / 2, "in the middle of the turn it is seen from behind");
+});
+test("while the boat sails the crew looks ahead, and after docking it sits as before", () => {
+  const start = m.voyage(0, 1).wait, at = t => m.voyage(start + t, 1), back = m.turnTime + m.outTime + m.awayTime, dock = back + m.backTime;
+  assert.equal(m.voyage(0, 1).gaze, null); assert.equal(at(m.turnTime).gaze, 4); assert.equal(at(back - 1).gaze, 4); assert.equal(at(back).gaze, 0); assert.equal(at(dock - 1).gaze, 0);
+  const seen = []; for (let t = 0; t < m.turnTime; t += m.turnStep) if (seen.at(-1) !== at(t).gaze) seen.push(at(t).gaze);
+  assert.deepEqual(seen, [0, 1, 2, 3, 4]);
+  const dockings = [0, 1, 2, 3].map(k => at(dock + k * m.settleStep)); assert.ok(dockings.every(v => v.phase === "settle" && v.way === 1 && v.out === undefined));
+  assert.deepEqual(dockings.map(v => v.frame), [19, 20, 21, 22]); assert.equal(dockings[0].gaze, 0); assert.equal(dockings[3].gaze, null); assert.equal(at(dock + 4 * m.settleStep), null);
+  assert.equal(m.reel("boat-turn.webp").length, 23);
+});
+test("every pirate has five views for the boat, left and right are each other's mirror", { skip: !!process.env.MODEL }, () => {
+  for (const who of everyone) {
+    const { file, box } = m.views(who), p = opened(m.strip(file)), w = box[2] * 4, wide = w * m.cell; assert.deepEqual([p.w, p.h], [wide * 5, box[3] * 4], who); assert.ok(m.boatActs.includes(file));
+    const row = (n, y) => Array.from({ length: box[2] }, (_, x) => p.px[((y * 4 + 1) * p.w + n * wide + x * 4 + 1) * 4 + 3] > 0), span = n => { let lo = 99, hi = 0, low = 0; for (let y = 0; y < 64; y++) row(n, y).forEach((on, x) => { if (on) { lo = Math.min(lo, x); hi = Math.max(hi, x); low = y; } }); return [hi - lo, low]; };
+    assert.deepEqual(span(0), span(4), who); assert.deepEqual(span(1), span(3), who); for (let n = 0; n < 5; n++) assert.ok(Math.abs(span(n)[1] - m.members[who].anchor[1]) <= 2, who + " stands on the same floor");
+  }
+});
+test("ships on the right look to the left, with their captain and crew", () => {
+  const right = { x: 560, y: 60, size: 0.8 }, left = { ...right, x: -600 }, a = m.farBerth(right), b = m.farBerth(left), wide = m.farShip.w * right.size, mirror = (p, q, w = 0) => assert.ok(Math.abs((p - right.x) - (wide - (q - left.x) - w)) < 1e-9);
+  assert.equal(a.left, true); assert.equal(b.left, false); assert.ok(!m.bigBerth.left);
+  for (const name of ["far", "wake"]) { const p = m.onShip(a, m.parts[name]), q = m.onShip(b, m.parts[name]); mirror(p.x, q.x, q.w); assert.deepEqual([p.y, p.w, p.h], [q.y, q.w, q.h]); }
+  mirror(m.captainAt(a).x, m.captainAt(b).x); const p = m.captainBox(one, m.captainAt(a)), q = m.captainBox(one, m.captainAt(b)); mirror(p.x, q.x, q.w);
+  assert.equal(m.shipCaptain({ ...a, sail: "red" }, "working"), "left-far-red-maren-watch.webp"); assert.equal(m.shipCaptain({ ...b, sail: "red" }, "working"), "far-red-maren-watch.webp");
+  assert.equal(m.facing(a, "far-red.png"), "left-far-red.png"); assert.equal(m.facing(b, "far-red.png"), "far-red.png");
+  const resting = everyone.slice(0, 3).map((who, i) => ({ who, address: "a" + i, status: "idle" })), crew = port => m.farCrew([{ port, resting, slot: 0 }], one);
+  crew(right).forEach((p, i) => {
+    const q = crew(left)[i]; assert.ok(p.left && !q.left); mirror(p.x, q.x, q.w);
+    const own = m.pose(p, m.look(p.agent.who, p.place, true).box), other = m.pose(q, m.look(q.agent.who, q.place).box); mirror(own.x, other.x, other.w);
+  });
+});
+test("every picture that looks to the left is the other one turned around", { skip: !!process.env.MODEL }, () => {
+  const files = [...m.sails.flatMap(s => [`far-${s}.png`, ...["working", "blocked", "error"].map(mood => m.shipCaptain({ k: 0.4, sail: s }, mood))]), "far-front.png", ...everyone.flatMap(who => [`${who}.png`, m.acts[who].rest.file])];
+  for (const f of files) {
+    const n = m.reel(f)?.length ?? 1, p = opened(m.strip(f)), q = opened(m.strip("left-" + f)), cell = p.w / n, w = n > 1 ? cell / m.cell : cell; assert.deepEqual([p.w, p.h], [q.w, q.h], f);
+    for (const k of new Set([0, n >> 1, n - 1])) for (let y = 3; y < p.h; y += 11) for (let x = 0; x < w; x += 3)
+      assert.ok(p.px.subarray((y * p.w + k * cell + x) * 4, (y * p.w + k * cell + x) * 4 + 4).equals(q.px.subarray((y * p.w + k * cell + w - 1 - x) * 4, (y * p.w + k * cell + w - x) * 4)), `${f} ${k}`);
   }
 });

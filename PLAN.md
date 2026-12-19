@@ -16,7 +16,7 @@ Done and live:
 - **Sidebar:** grouped by ship, small crew cards, new results on the captain's line.
 - **Bell:** swings and rings for `blocked`. A click rings it when nobody calls. The pictures for a call are loaded ahead, so nothing blinks.
 - **Character sheet on hover:** job, model, quest, level, XP, stamina, orders and tokens, each pirate in an own color. Every number is real; they exist for Claude Code on this computer (`stats.pl`). Ideas: a level-up flash, medals, a captain's sheet. Counted on hover, at most every ten seconds. Not built: totals per captain, helper agents, other programs.
-- **Today's boxes:** one box on Hodd's pile per finished task, as big as the work was long (under 2 minutes, under 10, more). Nine are drawn, the sign counts on. Empty at five in the morning; boxes of a closed workspace stay until then. A task you stop yourself counts too: Herdr reports both the same way. While Herdr is closed nothing is counted.
+- **Today's boxes:** one box on Hodd's pile per finished task, as big as the work was long (under 2 minutes, under 10, more). Nine are drawn, the sign counts on. Boxes of a closed workspace stay. A click on the pile sends the boat away with all boxes; today's count stays. A day starts at five in the morning: what is left from before is shipped when the person first sees the harbor, three seconds in. A task you stop yourself counts too: Herdr reports both the same way. While Herdr is closed nothing is counted.
 - **Bell tower labels:** two at most, then `+N more`.
 
 Left, nothing decided yet:
@@ -318,10 +318,10 @@ Grouped by ship: a captain card per workspace, with a card per agent below. Our 
 - `model.test.mjs`: run with `node --test model.test.mjs`. Needs `ffmpeg` and `webpmux`.
 - `tools/`: the scripts that make the pictures, and `breaks.py`. They write straight into `assets/`; previews go to `tools/work/`, which can be deleted. Run on 2026-12-19, they gave exactly the live pictures. Order, when one changes:
   - Captains and crew: `hat.py`, `captain.py` (then copy its three `maren-*.webp` from `assets/` to `bright/`), `night.py`, `card.py`, `mates.py`, `cards_coats.py`
-  - Ships: `ship_layers.py` (uses `long_pier.py`), `sails.py`. Boat: `boat.py`
+  - Ships: `ship_layers.py` (uses `long_pier.py`), `sails.py`.
   - Sky light: `sky.py`, from `sea.png`. Run it again after `ship_layers.py`
   - After anything that writes a `.webp`: `strips.py` (a name as argument makes only that strip). New timings also go into `reels` in `model.js`
-  - The piers, the ship's rope and the box: `piers.py`, always after `ship_layers.py`
+  - The piers, the ship's rope and the box: `piers.py`, always after `ship_layers.py`. Then `boat.py`, which cuts the boat out of the sea, and `boat_acts.py`, which makes its trip from the PixelLab frames in `boat-acts/`. `crew-views/` and `crew_views.py`: the crew on the moving boat. `left.py`, always last: the pictures for the ships on the right, turned around
   - The sounds: `bell.py`, `done.py`
   - Fog, mist, moving water: `fogbank.py`, `puff.py`, `water.py`
   - New sail color: add it in `sails.py`, `mates.py` and in `sails` in `model.js`, then run `sails.py`, `mates.py`, `cards_coats.py`
