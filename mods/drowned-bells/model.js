@@ -1,4 +1,4 @@
-// Scene coordinates are pixels of the harbor, with 0 at the left edge of Maren's pier. The ship lies left of 0.
+// Scene coordinates are pixels of the harbor, with 0 near the left end of the long pier. The ship lies left of 0.
 export const scene = { left: -320, width: 832, height: 288 };
 // harbor.png goes past the scene on every side. ship-front.png is the rail and the crow's nest, in front of the crew on board.
 export const picture = { x: -803, y: -110, w: 1800, h: 508 };
@@ -49,22 +49,86 @@ export function cardBox(size, box) {
   const small = size * sprite.h / (sprite.h - Math.min(0, box[1]));
   return pose({ x: 0, y: size - small, w: small, h: small }, box);
 }
-// The captain stands at the front of the ship, and on the small pier when there is no ship.
-export const captainSpot = { x: 41, foot: 226, size: 1 };
+// The captain of the near ship stands on the small pier beside it. The others stay on board, at the front.
+export const captainSpot = { x: -20, foot: 226, size: 0.85 };
 export const captainDeck = { x: -84, foot: 170, size: 0.85 };
 export const arch = { x: 408, y: 44, w: 64, h: 104 };
 // x, y and glow size. The last three hang on the crew's ship, left of the scene.
-export const lamps = [[106, 163, 24], [163, 172, 24], [262, 172, 24], [356, 170, 24], [-282, 188, 22], [-98, 152, 22], [-28, 146, 22]];
+// Hodd packs every finished task into a box at the right end of the pier. The box is as big as the work was long.
+export const pile = { x: 322, y: 164, w: 54, h: 64 };
+const boxArt = { w: 26, h: 20 }, boxSizes = [0.6, 0.8, 1], longer = [2 * 60000, 10 * 60000];
+export const dropTime = 600;
+
+export const boxSize = spent => longer.filter(limit => spent >= limit).length;
+
+// Where the boxes lie, in drawing order. Six make two stacks with the biggest at the bottom, three lie in front. After that a new box covers the oldest one in front.
+export function piled(sizes) {
+  const stacks = [336, 361].map((x, k) => {
+    let foot = 220;
+    return sizes.slice(0, 6).map((size, i) => ({ size, i })).filter(({ i }) => i % 2 === k).sort((a, b) => b.size - a.size || a.i - b.i).map(({ size, i }) => {
+      const lies = boxAt(i, x, foot, boxSizes[size]);
+      foot -= 18 * boxSizes[size];
+      return lies;
+    });
+  });
+  const front = sizes.map((size, i) => boxAt(i, [335, 349, 363][i % 3], 227, boxSizes[size])).slice(6).slice(-3);
+  return [...stacks.flat(), ...front];
+}
+const boxAt = (i, x, foot, size) => ({ i, x: x - boxArt.w * size / 2, y: foot - boxArt.h * size, w: boxArt.w * size, h: boxArt.h * size });
+
+// How far above its place a new box still is, from 1 to 0.
+export const dropping = elapsed => 1 - Math.min(1, Math.max(0, elapsed / dropTime)) ** 2;
+
+// The pile while its last boxes fall: the others lie as before until they land. late: from dropping.
+export function falling(sizes, fresh, late) {
+  if (!late) return piled(sizes);
+  const old = sizes.length - fresh;
+  return [...piled(sizes.slice(0, old)), ...piled(sizes).filter(b => b.i >= old).map(b => ({ ...b, y: b.y - 60 * late }))];
+}
+
+// A day starts at five in the morning, so a late night still counts as the same day.
+export function dayOf(time) {
+  const date = new Date(time);
+  date.setHours(date.getHours() - 5);
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+}
+
+// One box for every tab whose agent stopped working without needing the person. Helpers do not count.
+// work: since when each agent works, and how long it worked before it had to wait. A box holds its size, its workspace and that workspace's name.
+export function pack(saved, work, crew, now, today) {
+  const next = new Map(), fresh = [];
+  for (const a of crew) {
+    const was = work.get(a.address), busy = was && was.since !== null;
+    const spent = (was?.spent ?? 0) + (busy ? Math.max(0, Math.max(was.since, a.status === "working" ? now : a.since ?? now) - was.since) : 0);
+    if (a.status === "working") next.set(a.address, busy ? was : { since: a.since ?? now, spent });
+    else if (a.status === "blocked" || a.status === "error") { if (was) next.set(a.address, { since: null, spent }); }
+    else if (busy && a.pane) fresh.push([boxSize(spent), a.home, a.space]);
+  }
+  const boxes = saved?.day === today && Array.isArray(saved.boxes) ? saved.boxes.filter(b => Array.isArray(b) && b[0] in boxSizes) : [];
+  return { work: next, boxes: [...boxes, ...fresh], fresh: fresh.length };
+}
+
+// What the pile says under the pointer. A workspace that is gone keeps its boxes and its name.
+export function boxNews(boxes, spaces) {
+  const each = new Map();
+  for (const [, id, name] of boxes) each.set(id, { name, count: (each.get(id)?.count ?? 0) + 1 });
+  const parts = [...each].map(([id, { name, count }]) => {
+    const space = spaces.find(s => s.id === id);
+    return { count, text: `${space?.name ?? name ?? "no workspace"} ${count}${space || id === null ? "" : " (closed)"}` };
+  }).sort((a, b) => b.count - a.count);
+  return [`${boxes.length} ${boxes.length === 1 ? "task" : "tasks"} finished today`, ...parts.map(p => p.text)].join(" \u00b7 ");
+}
+
+export const lamps = [[40, 163, 24], [97, 172, 24], [163, 172, 24], [262, 172, 24], [356, 170, 24], [-282, 188, 22], [-98, 152, 22], [-28, 146, 22]];
 
 // states: first one stands in front. solo: where one agent stands. Groups spread over span around cx.
 // seats: everyone has a fixed spot, so nobody moves when others come or go.
 // quiet: no name tags, the name shows on hover. names: how far left and right their names may reach. size: the most that fits under the boat's roof.
-// Hodd works on the small pier beside the ship. The captain only stands there when there is no ship.
 // front and back hold x, foot and name line for each member, in the order of members. step: how far neighbours stand apart.
 export const places = {
-  pier: { states: ["working"], seats: { step: 54, size: 0.8, names: [-26, 392],
-    front: [[120, 224, 0], [174, 224, 1], [228, 224, 0], [282, 224, 1], [336, 224, 0], [28, 224, 1]],
-    back: [[147, 215, 2], [201, 215, 3], [255, 215, 2], [309, 215, 3], [363, 215, 2], [42, 215, 3]] }, cx: 228, foot: 224, span: 270 },
+  pier: { states: ["working"], seats: { step: 52, size: 0.8, names: [-26, 392],
+    front: [[44, 224, 0], [98, 224, 1], [150, 224, 0], [202, 224, 1], [254, 224, 0], [306, 224, 1]],
+    back: [[72, 215, 2], [124, 215, 3], [176, 215, 2], [228, 215, 3], [280, 215, 2], [330, 215, 3]] }, cx: 176, foot: 224, span: 312 },
   tower: { states: ["blocked", "error"], solo: 392, cx: 434, foot: 153, span: 147, labels: 2 },
   boat: { states: ["done"], solo: 440, cx: 445, foot: 252, sit: true, span: 120, size: 0.6 },
   ship: { states: ["idle"], quiet: true, seats: { size: 0.72,
@@ -609,8 +673,8 @@ export function plates(berth, trip, now) {
   return list;
 }
 
-// Every ship has a captain, at the same spot at the front. The coat has the color of the sail, near and far. The grey ship's captain wears navy.
-export const captainAt = ({ x, y, k }) => ({ x: x + (captainDeck.x - bigBerth.x) * k, foot: y + (captainDeck.foot - bigBerth.y) * k, size: captainDeck.size * k });
+// Every ship has a captain: on the small pier for the near ship, else on board at the front. The coat has the color of the sail, near and far. The grey ship's captain wears navy.
+export const captainAt = ({ x, y, k }) => k === 1 ? captainSpot : ({ x: x + (captainDeck.x - bigBerth.x) * k, foot: y + (captainDeck.foot - bigBerth.y) * k, size: captainDeck.size * k });
 export function shipCaptain({ k, sail }, mood) {
   if (k < 1) return `far-${sail}-${captainLook(mood)}`;
   return sail === "grey" ? captainLook(mood) : `near-${sail}-${captainLook(mood)}`;

@@ -15,12 +15,13 @@ Done and live:
 - **Animations:** every pirate has three: working (pier), calling (tower) and resting (boat and ship). The sidebar cards show the same ones. Resting moves on the shared beat, working and calling twice as fast.
 - **Sidebar:** grouped by ship, small crew cards, new results on the captain's line.
 - **Bell:** swings and rings for `blocked`. A click rings it when nobody calls. The pictures for a call are loaded ahead, so nothing blinks.
-- **Character sheet on hover:** job, model, quest, level, XP, stamina, orders and tokens, each pirate in an own color. Every number is real; they exist for Claude Code on this computer (`stats.pl`). Ideas: a level-up flash, bells raised today, medals, a captain's sheet. Counted on hover, at most every ten seconds. Not built: totals per captain, helper agents, other programs.
+- **Character sheet on hover:** job, model, quest, level, XP, stamina, orders and tokens, each pirate in an own color. Every number is real; they exist for Claude Code on this computer (`stats.pl`). Ideas: a level-up flash, medals, a captain's sheet. Counted on hover, at most every ten seconds. Not built: totals per captain, helper agents, other programs.
+- **Today's boxes:** one box on Hodd's pile per finished task, as big as the work was long (under 2 minutes, under 10, more). Nine are drawn, the sign counts on. Empty at five in the morning; boxes of a closed workspace stay until then. A task you stop yourself counts too: Herdr reports both the same way. While Herdr is closed nothing is counted.
 - **Bell tower labels:** two at most, then `+N more`.
 
 Left, nothing decided yet:
 
-- Ideas from this plan that are not built: crabs for helper agents, rain and sunrise, raised bells as a daily count, a click on `+N` that lists the hidden agents.
+- Ideas from this plan that are not built: crabs for helper agents, rain and sunrise, a click on `+N` that lists the hidden agents.
 
 
 ## Story
@@ -59,7 +60,7 @@ Ghost pirates raise lost bells from a drowned town. Each finished task raises on
 - **Sister Brine** rang the bells when alive. Now hammers the broken ones back into shape.
 - **Old Ladle** cooks for a crew that cannot eat. Nobody has told the cook.
 - **Nix**, the youngest, is the cabin boy. Every raised bell drips mud and seaweed on the pier, so he kneels and scrubs the planks by hand. Each time he hopes the mud hides the small bell from home. When the work is done, he climbs to the crow's nest and keeps looking for it.
-- **Hodd**, the porter, packs every raised bell into a box and carries it off the pier. When there is nothing to carry, he sits on the box.
+- **Hodd**, the porter, packs every raised bell into a box and piles the boxes at the end of the pier, until the boat takes them away before dawn. When there is nothing to carry, he sits on the box.
 
 **Main rule: place = state, crew member = agent.** One look at the place tells who needs you.
 The captains are not agents. Each one shows the status of the own ship's crew.
@@ -107,7 +108,7 @@ Until a member has art, a finished member stands in.
 ### The captains
 
 All share Maren's picture: lean ghost, dark pirate hat with copper trim and a cracked bell badge, seaweed in a tangled grey beard, eyepatch, one glowing teal eye, peg leg, dark navy cloak with mustard lining, hook with a teal lantern.
-Every ship has its own captain: Maren's picture with a coat in the sail color (navy on the grey ship), the same near, far and in the sidebar. A captain stands at the front and calls only for the own ship; on a small ship with a glow. A captain goes down with the ship when its workspace is closed. | Coat | First captain | Second, when the coat repeats |
+Every ship has its own captain: Maren's picture with a coat in the sail color (navy on the grey ship), the same near, far and in the sidebar. The captain of the active workspace stands on the small pier beside the ship, the others at the front of their ships; changing the workspace hides the change in mist. Each calls only for the own ship, on a small ship with a glow. A captain on board goes down with the ship when its workspace is closed, the one on the pier fades. | Coat | First captain | Second, when the coat repeats |
 |---|---|---|
 | Navy (grey sail) | Maren Saltmarrow | Orla Greytide |
 | Red | Corin Redwake | Tamsin Emberlow |
@@ -164,14 +165,14 @@ Herdr turns `done` into `idle` once you look at it, so the member goes home from
 
 Fixed spots, so nobody moves when others come or go:
 
-- Pier, left to right: Tobb, Isolde, Brine, Ladle, Nix. Hodd works on the small pier beside the ship.
+- Long pier, left to right: Tobb, Isolde, Brine, Ladle, Nix, Hodd, then the boxes. The small pier beside the ship is for the captain of the active workspace.
 - Ship, back to front: Ladle, Brine, Hodd, Isolde, Tobb. Nix keeps lookout in the crow's nest, above everyone.
 - A twin stands smaller, behind.
 - The pier and the ship show up to twelve pirates, six in front and six behind. The bell tower and the boat show up to six, then `+N`.
 - The bell tower names the two most urgent agents; the others are counted as `+N more`.
 - Idle members have no name tag. Hover shows the name.
 - When an agent is gone (tab or workspace closed), its pirate sinks into the sea: about 2 seconds, calm, no sound.
-- Every workspace has its own ship with its own sail color. The active one is big in front, the others are small in the open sea; a click goes there. Pier, tower and boat are shared. The captain stands at the front. Up to six ships: the big one, three on the left and two on the right (they get smaller from the fifth workspace on), six sail colors. From the seventh on, or without room, a workspace is a name at the top left; its ship comes and goes through mist.
+- Every workspace has its own ship with its own sail color. The active one is big in front, the others are small in the open sea; a click goes there. Long pier, tower and boat are shared. The small pier belongs to the captain of the active one. Up to six ships: the big one, three on the left and two on the right (they get smaller from the fifth workspace on), six sail colors. From the seventh on, or without room, a workspace is a name at the top left; its ship comes and goes through mist.
 - Ships move: a switch lets the two ships swap places (through mist when one lies beyond the pier), a new workspace rises from the sea, a closed one sinks after its crew. The name moves with its ship.
 - Night colors: the crew is dark and cold but solid. Only eyes, map, lantern and cannon fire glow. Originals are in `bright/`. The captain's sidebar card uses lighter `card-*` pictures.
 - Small ships lie in open water below the ruins, with moving foam at the hull and the name below it.
@@ -244,7 +245,7 @@ A test fails when an animated picture or a loop comes back. The `.webp` files in
 
 - `blocked`: bell swings, coral glow, large tag. Always the loudest thing on screen.
 - Other workspaces fade, except `blocked` and `error`. Only their tags show the workspace name.
-- Idea, not built: raised bells hang on the ship as today's finished count.
+- Built instead of raised bells on the ship: the pile of boxes.
 - Short panel: only members and tags, no extras.
 - No approving from the scene: too easy to approve without reading.
 
@@ -289,7 +290,8 @@ Grouped by ship: a captain card per workspace, with a card per agent below. Our 
 | 4b | A ship and a captain per workspace, ship movement, bell on click | Done |
 | 5 | Isolde and Brine working | Open |
 | 6 | Ladle working, crabs. Nix is done | Ladle and crabs open |
-| 7 | Weather and raised bells | Open |
+| 7 | Boxes for finished tasks | Done |
+| 8 | Weather | Open |
 
 ## Tested
 
@@ -319,6 +321,7 @@ Grouped by ship: a captain card per workspace, with a card per agent below. Our 
   - Ships: `ship_layers.py` (uses `long_pier.py`), `sails.py`. Boat: `boat.py`
   - Sky light: `sky.py`, from `sea.png`. Run it again after `ship_layers.py`
   - After anything that writes a `.webp`: `strips.py` (a name as argument makes only that strip). New timings also go into `reels` in `model.js`
+  - The piers, the ship's rope and the box: `piers.py`, always after `ship_layers.py`
   - The sounds: `bell.py`, `done.py`
   - Fog, mist, moving water: `fogbank.py`, `puff.py`, `water.py`
   - New sail color: add it in `sails.py`, `mates.py` and in `sails` in `model.js`, then run `sails.py`, `mates.py`, `cards_coats.py`

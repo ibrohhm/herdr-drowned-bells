@@ -28,9 +28,10 @@ Your agents become ghost pirates and your spaces become their ships. One look at
   - **Done:** on the small boat, with a golden bell above the head.
   - **Idle:** at home on their ship. Nix keeps watch in the crow's nest.
 - **Spaces:** each space is a ship with its own sail color. The active one lies in front. Switch spaces and the ships trade places. A new space rises from the sea, and a closed one sinks.
-- **Captains:** every ship has one, with a name and a coat in the color of its sail. The captain shouts when the crew needs you.
+- **Captains:** every ship has one, with a name and a coat in the color of its sail. The captain of the workspace you are in stands on the small pier beside the ship, the others stay on board. The captain shouts when the crew needs you.
 - **Sidebar:** the crew, grouped by ship. Each card shows the pirate, what they do, for how long, and the name of the tab.
 - **The bell:** click it. If someone is calling, it takes you to the agent that has waited longest. If not, it just rings.
+- **Today's boxes:** Hodd packs every finished task into a box at the end of the pier. Small is under 2 minutes of work, medium under 10, big is more. Hover over the pile for each workspace's share. It is empty again at five in the morning.
 - **Evening light:** it wanders slowly through the clouds.
 
 <p align="center"><img src="docs/sidebar.png" alt="The sidebar: captains of four ships with their crew below" width="268"></p>

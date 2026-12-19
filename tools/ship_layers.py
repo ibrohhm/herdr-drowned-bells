@@ -13,9 +13,9 @@ def draw(kind):
     near = {(sx+g["OX"], y) for y in range(288) for sx in range(276) if g["ahead"](sx, y-44)}
     return g["above"][::-1]+g["wide"]+g["below"], g["wide"], hull, near, g["LEFT"]
 if __name__ == "__main__":
-    g = {"__file__": str(HERE/"long_pier.py")}; exec((HERE/"long_pier.py").read_text().split("N, CUT")[0], g); save, load = g["save"], g["load"]
+    g = {"__file__": str(HERE/"long_pier.py")}; exec((HERE/"long_pier.py").read_text().split("N, CUT")[0], g); save = g["save"]
     with ProcessPoolExecutor(3) as ex: (allp, full, *_), (bare, sea, *_), (_, ship, hull, near, L) = ex.map(draw, ("all", "bare", "norope"))
-    live = load(A/"harbor.png", 3600, 1016); assert all(live[y*2][x*2] == tuple(allp[y][x]) for y in range(0, 508) for x in range(1800)), "not the live harbor"
+    save(allp, A/"harbor.png", 2)
     none = (0,0,0,0)
     deck = [[ship[y][L+X+i] if (X+i, y) in hull else none for i in range(W)] for y in range(DECK)]
     def built(x, y): q = deck[y][x-X] if y < DECK and X <= x < X+W else none; return q if q[3] else sea[y][L+x]

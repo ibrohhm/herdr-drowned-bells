@@ -2,7 +2,7 @@ import { View, div, image } from "gpui-kit";
 import { Popup } from "gpui-base";
 import { agents, appHome, checking, exec, hc, playSound, props, run, setAgentOrder, settings, spaces, terminals, theme, window } from "herdr";
 import { agentCard, crewCards } from "./cards.js";
-import { arch, arrange, atHome, beat, bellLook, bigBerth, boatFront, captain, captainAt, captainBox, captainDeck, captainLook, captainOf, captainSpot, captainTitle, cast, cell, collect, decks, depthTime, enlist, farBerth, farBox, farCrew, farShip, fit, fleet, frameAt, hoist, lamps, look, pose, lost, mist, mistAt, mistEnd, moorings, onShip, parts, picture, place, places, plateBox, plates, ports, readStats, reel, ringing, ringTime, sailTime, shipCaptain, shipDeck, shipFront, shipWater, sinkAt, sinkEnd, sinking, skyBand, skyLights, stage, standby, strip, tags, track, trips, voyages, waterBox, wave } from "./model.js";
+import { arch, arrange, atHome, beat, bellLook, bigBerth, boatFront, boxNews, captain, captainAt, captainBox, captainLook, captainOf, captainSpot, captainTitle, cast, cell, collect, dayOf, decks, depthTime, dropping, falling, enlist, farBerth, farBox, farCrew, farShip, fit, fleet, frameAt, hoist, lamps, look, lost, mist, mistAt, mistEnd, moorings, onShip, pack, parts, picture, pile, place, places, plateBox, plates, ports, pose, readStats, reel, ringing, ringTime, sailTime, shipCaptain, shipDeck, shipFront, shipWater, sinkAt, sinkEnd, sinking, skyBand, skyLights, stage, standby, strip, tags, track, trips, voyages, waterBox, wave } from "./model.js";
 
 const art = "mods/drowned-bells/assets/";
 const at = (el, b) => el.absolute().left(b.x).top(b.y).w(b.w).h(b.h);
@@ -18,6 +18,8 @@ export default class Harbor extends View {
     this.trips = new Map();
     this.slots = new Map();
     this.stats = new Map();
+    this.work = new Map();
+    this.packed = { at: 0, fresh: 0 };
     this.over = this.hinted = null;
     this.berths = null;
     this.rungAt = 0;
@@ -50,6 +52,17 @@ export default class Harbor extends View {
     const { sails, saved } = hoist(found, before);
     if (!checking() && JSON.stringify(saved) !== JSON.stringify(before)) localStorage.setItem("sails", JSON.stringify(saved));
     return sails;
+  }
+
+  // Packs the tasks finished today. Only the harbor counts, so the sidebar never counts them twice.
+  packBoxes(crew, now) {
+    let before = null;
+    try { before = JSON.parse(localStorage.getItem("boxes") ?? "null"); } catch {}
+    const day = dayOf(now), { work, boxes, fresh } = pack(before, this.work, crew, now, day);
+    this.work = work;
+    if (fresh) this.packed = { at: now, fresh };
+    if (!checking() && (before?.day !== day || fresh)) localStorage.setItem("boxes", JSON.stringify({ day, boxes }));
+    return boxes;
   }
 
   // A workspace keeps its captain after a restart.
@@ -176,6 +189,8 @@ export default class Harbor extends View {
       .children(skyLights.map(({ file, period }) => at(image(art + file).id(file), place(frame, skyBand)).opacity(0.9 * wave(Date.now(), period))))
       .children(standby([...this.berths.values()]).map(file => at(image(art + strip(file)).id("standby-" + file), { x: 0, y: 0, w: 1, h: 1 }).opacity(0)));
 
+    const boxes = this.packBoxes(crew, now), late = dropping(now - this.packed.at);
+    if (late) this.wait = Math.min(this.wait, 40);
     if (calling) root.child(glow(boss.mood, 439, 88, 46));
     const rung = !calling && ringing(this.rungAt, now);
     root.child(this.film(bellLook(boss.mood, rung), place(frame, arch), rung ? this.rungAt : 0).id(`bell-${boss.mood}-${rung ? this.rungAt : ""}`));
@@ -205,7 +220,7 @@ export default class Harbor extends View {
       }
     };
     // The captain of the near ship calls only for the own crew. The bell and the sidebar speak for all workspaces.
-    const mate = here ? captainOf(crew, here.id) : boss, maren = captainBox(frame, here ? captainDeck : captainSpot);
+    const mate = here ? captainOf(crew, here.id) : boss, maren = captainBox(frame, captainSpot);
     const drawCaptain = (file, id, b, show = 1, ms = 420) => this.film(file, { ...b, y: b.y - b.h * 0.02 * wave(now, 2600) }).id(`captain-${id}-${file}`).opacity(show).transition("opacity", ms);
     const skipper = (id, berth, show, ms) => drawCaptain(shipCaptain(berth, captainOf(crew, id).mood), id, captainBox(frame, captainAt(berth)), show, ms);
     const part = (berth, name) => place(frame, onShip(berth, parts[name])), soft = { duration: sailTime, easing: "ease-in-out" };
@@ -219,9 +234,11 @@ export default class Harbor extends View {
         if (kind === "sink" || now >= trip.at) {
           const dive = (key, file, b) => this.film(file, { x: b.x - clip.x, y: b.y - clip.y + (down ? clip.h : 0), w: b.w, h: b.h }).id(`trip-${kind}-${key}-${id}`).transition("top", { duration: depthTime, easing: "ease-in-out" });
           const hold = at(div(), clip).overflow_hidden().child(dive("hull", `${big ? "ship" : "far"}-${sail}.png`, hull));
-          // The captain goes down with the ship.
-          if (kind === "sink") hold.child(dive("captain", shipCaptain(lies, "resting"), captainBox(frame, captainAt(lies)))).child(dive("front", big ? "ship-front.png" : "far-front.png", part(lies, big ? "bigFront" : "far")));
+          // The captain goes down with the ship, but the one on the small pier fades.
+          if (kind === "sink" && !big) hold.child(dive("captain", shipCaptain(lies, "resting"), captainBox(frame, captainAt(lies))));
+          if (kind === "sink") hold.child(dive("front", big ? "ship-front.png" : "far-front.png", part(lies, big ? "bigFront" : "far")));
           root.child(hold);
+          if (kind === "sink" && big) root.child(skipper(id, lies, is.go ? 0 : 1, 600));
         }
         root.child(this.film("wake.webp", part(lies, "wake")).id("trip-wake-" + id).opacity(is.go && now < trip.at + depthTime ? (big ? 1 : 0.6) : 0).transition("opacity", 600));
         return;
@@ -261,21 +278,30 @@ export default class Harbor extends View {
       root.child(at(image(`${art}ship-${sails.get(here?.id) ?? "grey"}.png`), place(frame, shipDeck)));
       if (crew.some(a => a.status === "working")) for (const [x, y, r] of lamps) if (x < 0) root.child(glow("working", x, y, r));
       people("ship", show);
-      if (here) root.child(skipper(here.id, this.berths.get(here.id), show));
       root.child(at(image(art + "ship-front.png"), place(frame, shipFront)));
     } else if (way) under(here.id, way.trip, way.is);
     root.child(at(image(art + "ship-water.png").id("ship-water"), place(frame, shipWater)).opacity(lying ? 1 : 0).transition("opacity", 600));
+    if (here && lying) root.child(skipper(here.id, this.berths.get(here.id), way && !way.is.crew ? 0 : 1));
+    // Mist hides the change of captains on the small pier.
+    if (way) fogs.push(fog("captain-mist", maren, way.is.crew ? 0 : 0.9));
     if (!here) root.child(drawCaptain(captainLook(boss.mood), "pier", maren));
     for (const place of ["ship", "far-0", "far-1", "far-2", "far-3", "far-4"]) drown(place);
     drown("boat");
     people("boat");
     root.child(at(image(art + "boat-front.png"), place(frame, boatFront)));
     drown("land");
+    for (const b of falling(boxes.map(([size]) => size), this.packed.fresh, late)) root.child(at(image(art + "crate.png"), place(frame, b)));
     people("land");
     for (const cloud of fogs) root.child(cloud);
     for (const p of placed) if (p.agent.status === "done")
       root.child(at(image(art + "new.png"), { x: p.x + p.w * 0.4 - 8 * frame.scale, y: p.y - 12 * frame.scale, w: 16 * frame.scale, h: 16 * frame.scale }).opacity((stepOf(p)?.fresh ?? 1) * (p.agent.faded ? 0.5 : 1)));
 
+    if (boxes.length) {
+      const sign = place(frame, { x: 349, y: 148, w: 0, h: 0 }), news = boxNews(boxes, harbors);
+      root.child(div().id("boxes-today").absolute().left(sign.x - 35).top(Math.max(2, sign.y - 16)).w(70).flex().justify_center().tooltip(news)
+        .child(div().px(5).h(16).rounded(4).bg(t.popover).text_size(11).text_color(t.accent).child(`${boxes.length} ${boxes.length === 1 ? "box" : "boxes"}`)));
+      root.child(at(div(), place(frame, pile)).id("hit-boxes").tooltip(news));
+    }
     root.child(this.target("bell", place(frame, arch), calling ? "Go to the agent that has waited longest" : "Ring the bell", (_, cx) => calling ? open(boss.target) : this.ring(cx)));
     const captains = this.nameCaptains(sails), title = here ? captainTitle(captains.get(here.id), here.name) : captainTitle();
     root.child(this.target("captain", maren, mate.target ? `${title} · go to ${mate.target.label}` : title, () => mate.target && open(mate.target)));
