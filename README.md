@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/header.png" alt="The captain, Tobb, Isolde, Sister Brine, Old Ladle and Nix as pixel sprites" width="640">
+  <img src="docs/header.png" alt="The captain, Tobb, Isolde, Sister Brine, Old Ladle, Nix and Hodd as pixel sprites" width="640">
 </p>
 
 <h1 align="center">Drowned Bells for Herdr</h1>
@@ -21,8 +21,8 @@ Your agents become ghost pirates and your spaces become their ships. One look at
 
 <p align="center"><img src="docs/overview.png" alt="The harbor: a big ship, three small ships, two pirates at work on the pier, one calling at the bell tower and one on the small boat" width="1000"></p>
 
-- **Agents:** Tobb, Isolde, Sister Brine, Old Ladle and Nix. Where they stand is what they do.
-  - **Working:** on the pier. Tobb fires the cannon and Nix scrubs the planks.
+- **Agents:** Tobb, Isolde, Sister Brine, Old Ladle, Nix and Hodd. Where they stand is what they do.
+  - **Working:** on the pier. Tobb fires the cannon, Isolde draws on the map, Brine hammers a bell, Ladle stirs the pot, Nix scrubs the planks and Hodd lifts boxes.
   - **Blocked:** at the bell tower. The bell swings, and a coral label says `NEEDS YOU`.
   - **Error:** at the bell tower too, in violet light.
   - **Done:** on the small boat, with a golden bell above the head.
@@ -93,7 +93,7 @@ To hear the bell when an agent needs you, set this in `~/.config/herdr-app/setti
 ## Good to know
 
 - From the seventh space on, or when the window is too narrow, a space is a name at the top left instead of a ship.
-- With more than five agents, pirates appear twice: `Tobb 2`, `Isolde 2`.
+- With more than six agents, pirates appear twice: `Tobb 2`, `Isolde 2`.
 - Slow things move about three times a second, on purpose: a nonstop animation makes Herdr redraw the whole window all the time.
 
 ## Editing the art

@@ -20,17 +20,33 @@ export const members = {
   brine: { name: "Sister Brine", anchor: [28, 62], size: 1 },
   ladle: { name: "Old Ladle", anchor: [30, 61], size: 1 },
   nix: { name: "Nix", anchor: [33, 61], size: 0.8 },
+  hodd: { name: "Hodd", anchor: [31, 62], size: 1 },
 };
-// Work animations, played on the pier. wide: how much wider the picture is than the sprite, to the right.
+// What each pirate does, by place. box: x, y, width and height of the picture, in pixels of the 64x64 sprite: raised arms and tools stick out.
 export const acts = {
-  tobb: { file: "tobb-fire.webp", wide: 80 / 64 },
-  nix: { file: "nix-scrub.webp", wide: 80 / 64 },
+  tobb: { work: { file: "tobb-fire.webp", box: [0, 0, 80, 64] }, call: { file: "tobb-call.webp", box: [4, -24, 64, 88] }, rest: { file: "tobb-rest.webp", box: [8, 0, 52, 64] } },
+  isolde: { work: { file: "isolde-work.webp", box: [12, -24, 56, 88] }, call: { file: "isolde-call.webp", box: [8, -24, 48, 88] }, rest: { file: "isolde-rest.webp", box: [8, -4, 44, 68] } },
+  brine: { work: { file: "brine-work.webp", box: [0, -28, 88, 96] }, call: { file: "brine-call.webp", box: [4, -24, 60, 88] }, rest: { file: "brine-rest.webp", box: [4, 0, 60, 64] } },
+  ladle: { work: { file: "ladle-work.webp", box: [0, -12, 72, 76] }, call: { file: "ladle-call.webp", box: [0, -24, 76, 88] }, rest: { file: "ladle-rest.webp", box: [0, -8, 64, 72] } },
+  nix: { work: { file: "nix-scrub.webp", box: [0, 0, 80, 64] }, call: { file: "nix-call.webp", box: [8, -24, 48, 88] }, rest: { file: "nix-rest.webp", box: [12, -4, 44, 68] } },
+  hodd: { work: { file: "hodd-work.webp", box: [4, -8, 72, 76] }, call: { file: "hodd-call.webp", box: [8, -24, 44, 88] }, rest: { file: "hodd-rest.webp", box: [4, 0, 48, 64] } },
 };
+const doing = { pier: "work", tower: "call" };
 export function look(who, place) {
-  return place === "pier" && Object.hasOwn(acts, who) ? acts[who] : { file: `${who}.png`, wide: 1 };
+  return (place && acts[who]?.[doing[place] ?? "rest"]) || { file: `${who}.png`, box: [0, 0, sprite.w, sprite.h] };
 }
-// On a sidebar card: the work animation while working, else the still picture.
-export const portrait = (who, status) => look(who, status === "working" ? "pier" : null);
+// Where the picture goes when the sprite's box is b.
+export function pose(b, [x, y, w, h]) {
+  const kx = b.w / sprite.w, ky = b.h / sprite.h;
+  return { x: b.x + x * kx, y: b.y + y * ky, w: w * kx, h: h * ky };
+}
+// On a sidebar card: the same as in the harbor.
+export const portrait = (who, status) => look(who, Object.keys(places).find(name => places[name].states.includes(status)));
+// What sticks out above makes everyone smaller, so it stays on the card. The feet stay on the same line.
+export function cardBox(size, box) {
+  const small = size * sprite.h / (sprite.h - Math.min(0, box[1]));
+  return pose({ x: 0, y: size - small, w: small, h: small }, box);
+}
 // The captain stands at the front of the ship, and on the small pier when there is no ship.
 export const captainSpot = { x: 41, foot: 226, size: 1 };
 export const captainDeck = { x: -84, foot: 170, size: 0.85 };
@@ -41,16 +57,17 @@ export const lamps = [[106, 163, 24], [163, 172, 24], [262, 172, 24], [356, 170,
 // states: first one stands in front. solo: where one agent stands. Groups spread over span around cx.
 // seats: everyone has a fixed spot, so nobody moves when others come or go.
 // quiet: no name tags, the name shows on hover. names: how far left and right their names may reach. size: the most that fits under the boat's roof.
+// Hodd works on the small pier beside the ship. The captain only stands there when there is no ship.
 // front and back hold x, foot and name line for each member, in the order of members. step: how far neighbours stand apart.
 export const places = {
-  pier: { states: ["working"], seats: { step: 54, size: 0.8, names: [34, 392],
-    front: [[120, 224, 0], [174, 224, 1], [228, 224, 0], [282, 224, 1], [336, 224, 0]],
-    back: [[147, 215, 2], [201, 215, 3], [255, 215, 2], [309, 215, 3], [363, 215, 2]] }, cx: 228, foot: 224, span: 270 },
+  pier: { states: ["working"], seats: { step: 54, size: 0.8, names: [-26, 392],
+    front: [[120, 224, 0], [174, 224, 1], [228, 224, 0], [282, 224, 1], [336, 224, 0], [28, 224, 1]],
+    back: [[147, 215, 2], [201, 215, 3], [255, 215, 2], [309, 215, 3], [363, 215, 2], [42, 215, 3]] }, cx: 228, foot: 224, span: 270 },
   tower: { states: ["blocked", "error"], solo: 392, cx: 434, foot: 153, span: 147, labels: 2 },
   boat: { states: ["done"], solo: 440, cx: 445, foot: 252, sit: true, span: 120, size: 0.6 },
   ship: { states: ["idle"], quiet: true, seats: { size: 0.72,
-    front: [[-128, 188], [-176, 218], [-224, 209], [-272, 209], [-187, 62]],
-    back: [[-284, 205], [-152, 198], [-200, 219], [-248, 203], [-106, 172]] }, cx: -170, foot: 244, span: 230 },
+    front: [[-128, 188], [-168, 217], [-238, 209], [-276, 209], [-187, 62], [-204, 213]],
+    back: [[-284, 205], [-152, 198], [-200, 219], [-248, 203], [-106, 172], [-224, 204]] }, cx: -170, foot: 244, span: 230 },
 };
 export const labels = { working: "Working", blocked: "Needs you", error: "Error", done: "Done", idle: "Idle" };
 
@@ -564,8 +581,9 @@ export const bellLook = (mood, rung = false) => mood === "blocked" || rung ? "be
 export const ringTime = 3240;
 export const ringing = (rungAt, now) => now - rungAt < ringTime;
 const urgent = ["blocked", "error"];
-export const standby = berths => [...new Set(urgent.flatMap(mood => [bellLook(mood), `glow-${mood}.png`, ...berths.filter(Boolean).map(berth => shipCaptain(berth, mood))]))];
-export const cardStandby = sails => [...new Set(urgent.flatMap(mood => [...sails].map(sail => captainCard(mood, sail))))];
+const calls = Object.values(acts).map(act => act.call.file);
+export const standby = berths => [...new Set(calls.concat(urgent.flatMap(mood => [bellLook(mood), `glow-${mood}.png`, ...berths.filter(Boolean).map(berth => shipCaptain(berth, mood))])))];
+export const cardStandby = sails => [...new Set(calls.concat(urgent.flatMap(mood => [...sails].map(sail => captainCard(mood, sail)))))];
 
 // The evening light in the clouds: layers over the sea picture that brighten and fade, each at its own pace (ms).
 export const skyBand = { x: picture.x, y: picture.y + 100, w: picture.w, h: 120 };
@@ -574,10 +592,17 @@ export const skyLights = [{ file: "sky-0.png", period: 7000 }, { file: "sky-1.pn
 // A single animated picture or loop makes Herdr redraw the window nonstop. So the mod steps through strips of still frames, and the slow things share one beat (ms).
 export const beat = 300;
 const shoutTimes = [130, 90, 100, 170, 120, 130, 120, 170, 120, 130, 120, 200, 110, 130];
+const half = beat / 2; // working and calling: twice as fast, so every other step falls on the beat
 const reels = {
   "bell-swing.webp": Array(12).fill(90), "wake.webp": Array(8).fill(beat), "ripple.webp": Array(14).fill(85),
   "tobb-fire.webp": [2600, 150, 150, 170, 260, 80, 90, 130, 160, 180, 220],
   "nix-scrub.webp": [120, 100, 130, 150, 120, 120, 100, 130, 150, 120, 120, 100, 130, 150, 120, 900, 350],
+  "tobb-call.webp": [600, ...Array(12).fill(half)], "tobb-rest.webp": [1200, 300, 300, 300, 600, 600, 600, 300, 300, 300, 300, 300],
+  "isolde-work.webp": Array(12).fill(half), "isolde-call.webp": Array(10).fill(half), "isolde-rest.webp": [1200, 300, 300, 300, 900, 300, 300, 300],
+  "brine-work.webp": [half, half, 300, half, half, half, half, 300], "brine-call.webp": Array(10).fill(half), "brine-rest.webp": [900, ...Array(7).fill(300)],
+  "ladle-work.webp": Array(12).fill(half), "ladle-call.webp": Array(10).fill(half), "ladle-rest.webp": [900, ...Array(7).fill(300)],
+  "hodd-work.webp": [450, ...Array(6).fill(half), 300, 450, 300, ...Array(6).fill(half)], "hodd-call.webp": Array(9).fill(half), "hodd-rest.webp": [1200, ...Array(10).fill(300), 900],
+  "nix-call.webp": Array(8).fill(half), "nix-rest.webp": [1200, 300, 300, 300, 300, 600, 300, 600, 300, 300, 300, 300],
   "maren-watch.webp": Array(12).fill(beat), "maren-shout-blocked.webp": shoutTimes, "maren-shout-error.webp": shoutTimes,
 };
 // The frame times of an animated picture, or undefined for a still one. Captains share theirs in every coat and size.

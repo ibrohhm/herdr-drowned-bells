@@ -1,7 +1,7 @@
 import { View, div, image } from "gpui-kit";
 import { agents, checking, playSound, props, run, setAgentOrder, settings, spaces, terminals, theme, window } from "herdr";
 import { crewCards } from "./cards.js";
-import { arch, arrange, atHome, beat, bellLook, bigBerth, boatFront, captain, captainAt, captainBox, captainDeck, captainLook, captainName, captainOf, captainSpot, captainTitle, cast, cell, collect, decks, depthTime, farBerth, farBox, farCrew, farShip, fit, fleet, frameAt, hoist, labels, lamps, look, lost, mist, mistAt, mistEnd, moorings, onShip, parts, picture, place, places, plateBox, plates, ports, reel, ringing, ringTime, sailTime, shipCaptain, shipDeck, shipFront, shipWater, sinkAt, sinkEnd, sinking, skyBand, skyLights, stage, standby, strip, tags, track, trips, voyages, waterBox, wave } from "./model.js";
+import { arch, arrange, atHome, beat, bellLook, bigBerth, boatFront, captain, captainAt, captainBox, captainDeck, captainLook, captainName, captainOf, captainSpot, captainTitle, cast, cell, collect, decks, depthTime, farBerth, farBox, farCrew, farShip, fit, fleet, frameAt, hoist, labels, lamps, look, pose, lost, mist, mistAt, mistEnd, moorings, onShip, parts, picture, place, places, plateBox, plates, ports, reel, ringing, ringTime, sailTime, shipCaptain, shipDeck, shipFront, shipWater, sinkAt, sinkEnd, sinking, skyBand, skyLights, stage, standby, strip, tags, track, trips, voyages, waterBox, wave } from "./model.js";
 
 const art = "mods/drowned-bells/assets/";
 const at = (el, b) => el.absolute().left(b.x).top(b.y).w(b.w).h(b.h);
@@ -295,8 +295,8 @@ export default class Harbor extends View {
   }
 
   ghost(id, who, b, opacity, place) {
-    const { file, wide } = look(who, place);
-    return this.film(file, { ...b, y: b.y - b.h * 0.03 * wave(Date.now(), 2600), w: b.w * wide }).id(`ghost-${id}-${file}`).opacity(opacity).transition("opacity", 420);
+    const { file, box } = look(who, place);
+    return this.film(file, pose({ ...b, y: b.y - b.h * 0.03 * wave(Date.now(), 2600) }, box)).id(`ghost-${id}-${file}`).opacity(opacity).transition("opacity", 420);
   }
 
   // A workspace's name. Coral or violet when someone there needs the person.

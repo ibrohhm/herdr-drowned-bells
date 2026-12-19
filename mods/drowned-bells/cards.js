@@ -1,6 +1,6 @@
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { age, captain, captainCard, captainTitle, cardStandby, portrait, report, strip } from "./model.js";
+import { age, captain, captainCard, captainTitle, cardBox, cardStandby, portrait, report, strip } from "./model.js";
 
 const art = "mods/drowned-bells/assets/";
 const words = { working: "Working", blocked: "Calling", error: "In trouble", done: "New result", idle: "Resting" };
@@ -8,8 +8,8 @@ const loud = { blocked: "blocked", error: "ansi5", done: "done", working: "worki
 
 // An animation is wider than the still picture: it reaches into the gap, so the text never moves.
 function picture(film, a, size) {
-  const { file, wide } = portrait(a.who, a.status);
-  return div().relative().size(size).flex_none().child(film(file, { x: 0, y: 0, w: size * wide, h: size }).id(`face-${a.address}-${file}`))
+  const { file, box } = portrait(a.who, a.status);
+  return div().relative().size(size).flex_none().child(film(file, cardBox(size, box)).id(`face-${a.address}-${file}`))
     .when(a.status === "done", el => el.child(image(art + "new.png").absolute().top(-3).right(-3).size(16)));
 }
 

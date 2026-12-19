@@ -4,13 +4,15 @@ from concurrent.futures import ProcessPoolExecutor
 P = pathlib.Path(__file__).resolve().parent.parent; S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True)
 A = P/"mods/drowned-bells/assets"; B = P/"bright"
 SAT, LIGHT, TINT, MIX = .72, .80, (110,170,180), .28
-STILL = ["maren","tobb","isolde","brine","ladle","nix"]; MOVING = ["tobb-fire","nix-scrub","maren-watch","maren-shout-blocked","maren-shout-error"]
+STILL = ["maren","tobb","isolde","brine","ladle","nix","hodd"]; MOVING = ["tobb-fire","nix-scrub","maren-watch","maren-shout-blocked","maren-shout-error"]
+MOVING += [f"{n}-{a}" for n in STILL[1:] for a in ("work", "call", "rest") if f"{n}-{a}" not in ("tobb-work", "nix-work")]
 def sh(cmd, data=None): return subprocess.run(cmd,input=data,capture_output=True,check=True).stdout
 def read(p, w, h):
     r = sh(["ffmpeg","-v","error","-i",str(p),"-f","rawvideo","-pix_fmt","rgba","-"]); assert len(r) == w*h*4, p; return r
 def glows(name, x, r, g, b):
     if g-r > 70 and b-r > 50 and .3*r+.59*g+.11*b > 110: return True          # eyes, map, calm lantern
     if name == "tobb-fire": return x >= 54 and r > 190 and (r-b > 60 and g > 110 or r > 235)
+    if name == "tobb-call": return x >= 46 and r > 190 and (r-b > 60 and g > 110 or r > 235)
     if name == "maren-shout-blocked": return x >= 54 and r > 170 and r-b > 45
     if name == "maren-shout-error": return x >= 54 and b > 130 and b-g > 35
     return False

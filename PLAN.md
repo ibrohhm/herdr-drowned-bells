@@ -11,15 +11,14 @@ Done and live:
 - **Slow steps:** floating, sky light, foam and the watching captains move about three times a second, on one shared beat. Cannon, scrubbing, bell and shouting keep their own speed. This took Herdr from about 39% of one core to 14% (measured 2026-12-19, Herdr in front).
 - **Ships:** one per workspace, six sail colors, up to six ships. They swap places, rise, sink, and use fog where they cannot sail. Names move with them.
 - **Captains:** one per ship, named after the workspace, coat in the sail color. Each calls only for the own ship.
-- **Crew:** five pirates, sitting on the boat, sinking when their agent is gone, moving through dark mist.
-- **Working animations:** Tobb fires, Nix scrubs. Isolde, Brine and Ladle are still pictures while they work.
+- **Crew:** six pirates, sitting on the boat, sinking when their agent is gone, moving through dark mist.
+- **Animations:** every pirate has three: working (pier), calling (tower) and resting (boat and ship). The sidebar cards show the same ones. Resting moves on the shared beat, working and calling twice as fast.
 - **Sidebar:** grouped by ship, small crew cards, new results on the captain's line.
 - **Bell:** swings and rings for `blocked`. A click rings it when nobody calls. The pictures for a call are loaded ahead, so nothing blinks.
 - **Bell tower labels:** two at most, then `+N more`.
 
 Left, nothing decided yet:
 
-- Working animations for Isolde, Brine and Ladle. PixelLab has no generations left, so in code or after a top-up.
 - Ideas from this plan that are not built: crabs for helper agents, rain and sunrise, raised bells as a daily count, a click on `+N` that lists the hidden agents.
 
 
@@ -59,6 +58,7 @@ Ghost pirates raise lost bells from a drowned town. Each finished task raises on
 - **Sister Brine** rang the bells when alive. Now hammers the broken ones back into shape.
 - **Old Ladle** cooks for a crew that cannot eat. Nobody has told the cook.
 - **Nix**, the youngest, is the cabin boy. Every raised bell drips mud and seaweed on the pier, so he kneels and scrubs the planks by hand. Each time he hopes the mud hides the small bell from home. When the work is done, he climbs to the crow's nest and keeps looking for it.
+- **Hodd**, the porter, packs every raised bell into a box and carries it off the pier. When there is nothing to carry, he sits on the box.
 
 **Main rule: place = state, crew member = agent.** One look at the place tells who needs you.
 The captains are not agents. Each one shows the status of the own ship's crew.
@@ -86,7 +86,7 @@ The captains are not agents. Each one shows the status of the own ship's crew.
 
 ## 1. Crew
 
-Five crew members are agents. Each tab keeps its own member, also after restart.
+Six crew members are agents. Each tab keeps its own member, also after restart.
 
 Drowned ghosts: pale grey-green skin, glowing teal eyes, wet ragged clothes with dripping hems.
 Eerie but friendly. No gore, skulls or bones. Solid bodies, because faded means "other workspace".
@@ -121,9 +121,9 @@ Captains have no name tag in the harbor; hover shows `Captain of <workspace>`. T
 
 ### More agents than members
 
-- A new agent gets the least-used member, so twins appear only from the sixth agent.
+- A new agent gets the least-used member, so twins appear only from the seventh agent.
 - Twins get a number on the tag, like `Isolde 2`.
-- Example with 10 agents: each of the five members twice, plus the captains.
+- Example with 12 agents: each of the six members twice, plus the captains.
 - A place shows up to 6 agents, then `+1`, `+2` and so on.
 - When a place is full, the current workspace shows first. In `blocked`, the longest waiting shows first.
 
@@ -152,8 +152,8 @@ Herdr turns `done` into `idle` once you look at it, so the member goes home from
 
 Fixed spots, so nobody moves when others come or go:
 
-- Pier, left to right: Tobb, Isolde, Brine, Ladle, Nix.
-- Ship, back to front: Ladle, Brine, Isolde, Tobb. Nix keeps lookout in the crow's nest, above everyone.
+- Pier, left to right: Tobb, Isolde, Brine, Ladle, Nix. Hodd works on the small pier beside the ship.
+- Ship, back to front: Ladle, Brine, Hodd, Isolde, Tobb. Nix keeps lookout in the crow's nest, above everyone.
 - A twin stands smaller, behind.
 - The bell tower names the two most urgent agents; the others are counted as `+N more`.
 - Idle members have no name tag. Hover shows the name.
@@ -167,13 +167,14 @@ Fixed spots, so nobody moves when others come or go:
 
 | Member | Working | Calling | Resting |
 |---|---|---|---|
-| Isolde | Draws chart | Waves chart | Watches stars |
-| Tobb | Fires corks | Fires flare | Snores on barrel |
-| Brine | Hammers bell | Strikes bell | Polishes small bell |
-| Ladle | Stirs pot | Bangs ladle | Sips soup |
-| Nix | Kneels, scrubs the pier by hand | Jumps, shouts | Swings legs |
+| Isolde | Draws on the map with a quill | Waves the map | Looks up at the sky |
+| Tobb | Fires the cannon | Fires a flare upwards | Dozes off standing |
+| Brine | Hammers a broken bell | Shakes the hammer in the air | Bows the head |
+| Ladle | Stirs the pot | Waves the ladle | Rubs the belly |
+| Nix | Kneels, scrubs the pier by hand | Jumps, waves both arms | Keeps lookout, hand above the eyes |
+| Hodd | Lifts a box and puts it back | Shakes the box above the head | Sits on the box, wipes the forehead |
 
-This table is the full idea. Built so far: see "Progress". The captains have two animations: watching and shouting.
+All of this is built. `acts` in `model.js` holds the picture of each act and its box, because raised arms stick out above the sprite. The captains have two animations: watching and shouting.
 
 ### Moving between places: mist
 
@@ -312,5 +313,6 @@ Grouped by ship: a captain card per workspace, with a card per agent below. Our 
 - `mods/drowned-bells/sounds/blocked.mp3`: the bell.
 - `settings-before-bells.json`: Herdr's settings before our sounds. Personal, so not in git.
 - `base-ghost-dark.png`, `maren-hat.png`, `maren-shout/`, `wreck-source.png`, `harbor.png`: sources that the scripts read.
+- `crew-acts/`: the PixelLab frames of the other 16 animations. `tools/acts.py` picks, cleans and crops them into `bright/`; run `night.py` and `strips.py` after it.
 - `harbor-source.png`, `tobb-fire/`, `nix-scrub/`: originals from ChatGPT and PixelLab. No script reads them, but they cannot be made again.
 - Other layout back: `herdr-app do layout.switch --name middle-earth`.
