@@ -342,6 +342,52 @@ export function report(crew) {
   return news.join(" \u00b7 ") || (crew.length ? "All resting" : "Waiting for a crew");
 }
 
+// What stats.pl printed, or null when it is not what we expect.
+export function readStats(text) {
+  try {
+    const s = JSON.parse(text);
+    return typeof s.model === "string" && ["prompts", "written", "fresh", "cached", "context", "shortened"].every(k => Number.isFinite(s[k])) ? s : null;
+  } catch { return null; }
+}
+
+// "claude-opus-5-5" is "Opus 5.5". Names in another shape stay as they are.
+export function modelName(id) {
+  const [, kind, major, minor] = /claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(id) ?? [];
+  return kind ? `${kind[0].toUpperCase()}${kind.slice(1)} ${major}${minor ? "." + minor : ""}` : id;
+}
+
+export function amount(n) {
+  if (n < 1000) return String(n);
+  if (n < 999500) return `${Math.round(n / 1000)}k`;
+  return n < 9.95e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1e6)}M`;
+}
+
+// Level n starts at n * n thousand written tokens, so each level takes longer than the last.
+const levelStart = level => level === 1 ? 0 : level * level * 1000;
+
+// The game numbers of one chat. Stamina is the room left before the size at which this chat was last shortened; null when it never was.
+export function sheet({ written, context, shortened }) {
+  const level = Math.max(1, Math.floor(Math.sqrt(written / 1000))), from = levelStart(level), next = levelStart(level + 1);
+  const left = Math.max(0, shortened - context), share = shortened ? left / shortened : 0;
+  return {
+    level, toNext: next - written, xp: (written - from) / (next - from),
+    stamina: shortened ? { left, share, mood: share > 0.5 ? "fresh" : share > 0.25 ? "tired" : "spent" } : null,
+  };
+}
+
+// How many of a bar's ten blocks are lit: none only when empty, all only when full.
+export const blocks = share => share <= 0 ? 0 : share >= 1 ? 10 : Math.max(1, Math.floor(share * 10));
+
+// Who a pirate is on the character sheet. color is a name from the theme.
+export const roles = {
+  tobb: { job: "Gunner", color: "ansi9", line: "Shakes the bells loose from the mud." },
+  isolde: { job: "Navigator", color: "ansi6", line: "Remembers where every bell sank." },
+  brine: { job: "Bell smith", color: "ansi13", line: "Hammers broken bells back into shape." },
+  ladle: { job: "Cook", color: "ansi10", line: "Cooks for a crew that cannot eat." },
+  nix: { job: "Cabin kid", color: "ansi12", line: "Still looking for the small bell from home." },
+  hodd: { job: "Porter", color: "ansi11", line: "Carries every bell off the pier." },
+};
+
 export function age(ms) {
   const minutes = Math.floor(ms / 60000);
   if (minutes < 1) return "<1m";

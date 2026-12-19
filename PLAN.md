@@ -15,6 +15,7 @@ Done and live:
 - **Animations:** every pirate has three: working (pier), calling (tower) and resting (boat and ship). The sidebar cards show the same ones. Resting moves on the shared beat, working and calling twice as fast.
 - **Sidebar:** grouped by ship, small crew cards, new results on the captain's line.
 - **Bell:** swings and rings for `blocked`. A click rings it when nobody calls. The pictures for a call are loaded ahead, so nothing blinks.
+- **Character sheet on hover:** job, model, quest, level, XP, stamina, orders and tokens, each pirate in an own color. Every number is real; they exist for Claude Code on this computer (`stats.pl`). Ideas: a level-up flash, bells raised today, medals, a captain's sheet. Counted on hover, at most every ten seconds. Not built: totals per captain, helper agents, other programs.
 - **Bell tower labels:** two at most, then `+N more`.
 
 Left, nothing decided yet:

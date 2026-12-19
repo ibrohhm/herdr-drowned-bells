@@ -51,7 +51,7 @@ You are the Bell Keeper, the last living person in the harbor. Ghosts can do the
 | A small ship | Goes to that space |
 | The bell | Goes to the agent that has waited longest, or else rings |
 
-Hover over anyone for the name, the tab and the state.
+Hover over a pirate or a card for the character sheet: job, quest, level, stamina and more.
 
 ## Install
 
@@ -93,6 +93,7 @@ To hear the bell when an agent needs you, set this in `~/.config/herdr-app/setti
 ## Good to know
 
 - From the seventh space on, or when the window is too narrow, a space is a name at the top left instead of a ship.
+- **Character sheet:** the level and XP grow with the tokens an agent wrote in this chat. Stamina is the room left before the size at which the chat was last shortened; a chat that was never shortened shows its context instead. Orders are your prompts. These numbers work for Claude Code on this computer. A small script, `stats.pl`, reads that chat's file in `~/.claude` and passes on only the model's name and counts. No text is shown, saved or sent. It needs Perl, which macOS has. Work by Claude's own helper agents is not counted.
 - With more than six agents, pirates appear twice: `Tobb 2`, `Isolde 2`.
 - Slow things move about three times a second, on purpose: a nonstop animation makes Herdr redraw the whole window all the time.
 

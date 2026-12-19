@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -890,4 +894,70 @@ test("slow things move on one shared beat, about three times a second", () => {
   const all = Array.from({ length: 2600 }, (_, ms) => m.wave(ms, 2600));
   assert.ok(Math.min(...all) < 0.01 && Math.max(...all) > 0.97); for (let i = 1; i < all.length; i++) if (i % m.beat) assert.equal(all[i], all[i - 1]);
   for (const { period } of m.skyLights) for (let i = 0; i < period; i += m.beat) assert.ok(Math.abs(m.wave(i + m.beat, period) - m.wave(i, period)) < 0.15);
+});
+
+const numbers = { model: "claude-opus-5-5", prompts: 214, written: 826393, fresh: 3020296, cached: 168023871, context: 230196, shortened: 368045 };
+test("the level grows with what the agent wrote, and each level takes longer", () => {
+  const at = written => m.sheet({ ...numbers, written }), level = n => at(n).level;
+  assert.deepEqual([0, 3999, 4000, 8999, 9000, 826393, 841000, 900000].map(level), [1, 1, 2, 2, 3, 28, 29, 30]);
+  assert.deepEqual([at(0).xp, at(0).toNext, at(4000).xp, at(6500).xp], [0, 4000, 0, 0.5]);
+  for (let n = 0; n < 2e6; n += 1234) { const s = at(n); assert.ok(s.xp >= 0 && s.xp < 1 && s.toNext > 0, String(n)); assert.equal(level(n + s.toNext), s.level + 1); }
+});
+test("stamina is the room left before the chat was last shortened, and nobody invents a limit", () => {
+  const of = (context, shortened) => m.sheet({ ...numbers, context, shortened }).stamina;
+  assert.deepEqual(of(100, 400), { left: 300, share: 0.75, mood: "fresh" });
+  assert.deepEqual([of(200, 400), of(300, 400), of(400, 400), of(500, 400)].map(s => [s.left, s.mood]), [[200, "tired"], [100, "spent"], [0, "spent"], [0, "spent"]]);
+  assert.equal(of(230196, 0), null);
+});
+test("a bar is empty only at nothing and full only at everything", () => {
+  assert.deepEqual([-1, 0, 0.001, 0.1, 0.55, 0.999, 1, 2].map(m.blocks), [0, 0, 1, 1, 5, 9, 10, 10]);
+});
+test("every pirate has a job, a line and an own color from the theme", () => {
+  const theme = JSON.parse(readFileSync(new URL("./layouts/drowned-bells.json", import.meta.url))).colors;
+  assert.deepEqual(Object.keys(m.roles), everyone); assert.equal(new Set(Object.values(m.roles).map(r => r.color)).size, everyone.length);
+  const light = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  for (const [who, { job, color, line }] of Object.entries(m.roles)) { assert.ok(job && line.length <= 46, who); assert.ok((light(theme[color]) + 0.05) / (light(theme.popover) + 0.05) >= 4.5, `${who} is easy to read`); }
+});
+test("model names and amounts are short, also at the edges", () => {
+  for (const [id, name] of [["claude-haiku-4-5-20251001", "Haiku 4.5"], ["claude-sonnet-4-20250514", "Sonnet 4"], ["us.anthropic.claude-opus-5-5", "Opus 5.5"], ["claude-3-5-sonnet-20241022", "claude-3-5-sonnet-20241022"], ["other-model", "other-model"]]) assert.equal(m.modelName(id), name);
+  for (const [n, text] of [[0, "0"], [999, "999"], [1000, "1k"], [999499, "999k"], [999500, "1.0M"], [9949999, "9.9M"], [9950000, "10M"], [171866136, "172M"]]) assert.equal(m.amount(n), text);
+});
+test("numbers that look wrong are not shown", () => {
+  assert.deepEqual(m.readStats(JSON.stringify(numbers)), numbers);
+  for (const bad of ["", "null", "oops", "{}", JSON.stringify({ ...numbers, cached: "many" }), JSON.stringify({ ...numbers, model: null })]) assert.equal(m.readStats(bad), null, bad);
+});
+
+const counter = process.env.STATS ?? fileURLToPath(new URL("./mods/drowned-bells/stats.pl", import.meta.url));
+const reply = (id, n, more = {}) => ({ type: "assistant", message: { model: "claude-opus-5-5", id, role: "assistant", content: [{ type: "text", text: "secret answer" }], usage: { input_tokens: n, cache_creation_input_tokens: 10, cache_read_input_tokens: 100, output_tokens: 5, iterations: [{ input_tokens: 7777, output_tokens: 7777 }] }, ...more } });
+const said = (content, more = {}) => ({ type: "user", message: { role: "user", content }, ...more });
+const human = { origin: { kind: "human" } };
+function counted(lines, { pid = "42", ask = pid, session = "0a-1b" } = {}) {
+  const home = mkdtempSync(join(tmpdir(), "bells-"));
+  try {
+    for (const dir of ["sessions", "projects/-some-place", "projects/-other"]) mkdirSync(join(home, dir), { recursive: true });
+    writeFileSync(join(home, "sessions", pid + ".json"), JSON.stringify({ pid: 42, sessionId: session }));
+    if (lines) writeFileSync(join(home, "projects/-some-place/0a-1b.jsonl"), lines.map(l => typeof l === "string" ? l : JSON.stringify(l) + "\n").join(""));
+    writeFileSync(join(home, "projects/outside.jsonl"), JSON.stringify(reply("msg_9", 9)) + "\n");
+    const r = spawnSync("perl", [counter, ask], { env: { ...process.env, CLAUDE_CONFIG_DIR: home }, encoding: "utf8" });
+    return { out: r.stdout, stats: m.readStats(r.stdout), code: r.status };
+  } finally { rmSync(home, { recursive: true }); }
+}
+test("the counter adds up one chat and prints no text of it", () => {
+  const { out, stats } = counted([said("secret question", human), reply("msg_1", 1), reply("msg_1", 2), said([{ type: "tool_result", content: "secret" }]), said("automatic", { isMeta: true }), reply("msg_2", 3), said([{ type: "image" }, { type: "text", text: "look" }], human)]);
+  assert.deepEqual(stats, { model: "claude-opus-5-5", prompts: 2, written: 10, fresh: 25, cached: 200, context: 113, shortened: 0 });
+  assert.ok(!/secret|look|automatic/.test(out));
+});
+test("what people write about tokens is not counted", () => {
+  const { stats } = counted([said('"type":"assistant","usage":{"input_tokens":999} "origin":{"kind":"human"}', { isMeta: true }), reply("msg_1", 1, { content: [{ type: "tool_use", name: "x", input: { usage: { input_tokens: 999, output_tokens: 999 } } }] })]);
+  assert.deepEqual([stats.prompts, stats.fresh, stats.written], [0, 11, 5]);
+});
+test("a shortened chat shows its new context, and where it was cut", () => {
+  const cut = { type: "system", subtype: "compact_boundary", compactMetadata: { preTokens: 5000, postTokens: 700 } };
+  assert.deepEqual([counted([reply("msg_1", 1), cut])].map(c => [c.stats.context, c.stats.shortened]), [[700, 5000]]);
+  assert.deepEqual([counted([reply("msg_1", 1), cut, reply("msg_2", 900)])].map(c => [c.stats.context, c.stats.shortened]), [[1010, 5000]]);
+});
+test("the counter stays quiet when there is nothing to count, and survives a half written line", () => {
+  assert.equal(counted([]).stats.prompts, 0);
+  assert.equal(counted([reply("msg_1", 1), JSON.stringify(reply("msg_2", 1)).slice(0, 90)]).stats.written, 5);
+  for (const odd of [counted(null), counted([], { ask: "43" }), counted([], { pid: "x", ask: "x" }), counted([], { session: "../outside" })]) assert.deepEqual([odd.out, odd.code], ["", 1]);
 });

@@ -1,7 +1,8 @@
 import { View, div, image } from "gpui-kit";
-import { agents, checking, playSound, props, run, setAgentOrder, settings, spaces, terminals, theme, window } from "herdr";
-import { crewCards } from "./cards.js";
-import { arch, arrange, atHome, beat, bellLook, bigBerth, boatFront, captain, captainAt, captainBox, captainDeck, captainLook, captainOf, captainSpot, captainTitle, cast, cell, collect, decks, depthTime, enlist, farBerth, farBox, farCrew, farShip, fit, fleet, frameAt, hoist, labels, lamps, look, pose, lost, mist, mistAt, mistEnd, moorings, onShip, parts, picture, place, places, plateBox, plates, ports, reel, ringing, ringTime, sailTime, shipCaptain, shipDeck, shipFront, shipWater, sinkAt, sinkEnd, sinking, skyBand, skyLights, stage, standby, strip, tags, track, trips, voyages, waterBox, wave } from "./model.js";
+import { Popup } from "gpui-base";
+import { agents, appHome, checking, exec, hc, playSound, props, run, setAgentOrder, settings, spaces, terminals, theme, window } from "herdr";
+import { agentCard, crewCards } from "./cards.js";
+import { arch, arrange, atHome, beat, bellLook, bigBerth, boatFront, captain, captainAt, captainBox, captainDeck, captainLook, captainOf, captainSpot, captainTitle, cast, cell, collect, decks, depthTime, enlist, farBerth, farBox, farCrew, farShip, fit, fleet, frameAt, hoist, lamps, look, pose, lost, mist, mistAt, mistEnd, moorings, onShip, parts, picture, place, places, plateBox, plates, ports, readStats, reel, ringing, ringTime, sailTime, shipCaptain, shipDeck, shipFront, shipWater, sinkAt, sinkEnd, sinking, skyBand, skyLights, stage, standby, strip, tags, track, trips, voyages, waterBox, wave } from "./model.js";
 
 const art = "mods/drowned-bells/assets/";
 const at = (el, b) => el.absolute().left(b.x).top(b.y).w(b.w).h(b.h);
@@ -16,6 +17,8 @@ export default class Harbor extends View {
     this.sinks = new Map();
     this.trips = new Map();
     this.slots = new Map();
+    this.stats = new Map();
+    this.over = this.hinted = null;
     this.berths = null;
     this.rungAt = 0;
     this.due = 0;
@@ -70,10 +73,10 @@ export default class Harbor extends View {
   }
 
   cards(t, width) {
-    const all = spaces(), list = decks(this.castCrew(collect(agents(), terminals(), all)), all), sails = this.raiseSails(all);
+    const all = spaces(), list = decks(this.castCrew(collect(agents(), terminals(), all)), all), sails = this.raiseSails(all), names = this.nameCaptains(sails);
     setAgentOrder(list.flatMap(ship => ship.members).filter(a => a.pane).map(a => a.address));
     return div().id("drowned-bells-cards").size_full().min_h(0).on_size_change((size, cx) => this.resize(size, cx))
-      .child(crewCards(t, list, sails, this.nameCaptains(sails), width < 160, open, id => run("space.select", { id }), (file, b) => this.film(file, b)));
+      .child(crewCards(t, list, sails, names, width < 160, open, id => run("space.select", { id }), (file, b) => this.film(file, b), (a, el) => this.hint(a, el, t, "top_left", names)));
   }
 
   // Starts the mist for everyone who changed place, and the sea for everyone who left, with one redraw per step.
@@ -274,10 +277,10 @@ export default class Harbor extends View {
       root.child(at(image(art + "new.png"), { x: p.x + p.w * 0.4 - 8 * frame.scale, y: p.y - 12 * frame.scale, w: 16 * frame.scale, h: 16 * frame.scale }).opacity((stepOf(p)?.fresh ?? 1) * (p.agent.faded ? 0.5 : 1)));
 
     root.child(this.target("bell", place(frame, arch), calling ? "Go to the agent that has waited longest" : "Ring the bell", (_, cx) => calling ? open(boss.target) : this.ring(cx)));
-    const title = here ? captainTitle(this.nameCaptains(sails).get(here.id), here.name) : captainTitle();
+    const captains = this.nameCaptains(sails), title = here ? captainTitle(captains.get(here.id), here.name) : captainTitle();
     root.child(this.target("captain", maren, mate.target ? `${title} · go to ${mate.target.label}` : title, () => mate.target && open(mate.target)));
     for (const ship of ships) root.child(this.target("ship-" + ship.id, farBox(frame, ship.port), ship.about, () => run("space.select", { id: ship.id })));
-    for (const p of near) root.child(this.target(p.agent.address, p, `${p.agent.whoName} · ${p.agent.label} · ${labels[p.agent.status]}`, () => open(p.agent)));
+    for (const p of near) root.child(at(div(), p).child(this.hint(p.agent, div().id("hit-" + p.agent.address).w(p.w).h(p.h).cursor_pointer().on_click(() => open(p.agent)), t, "top_center", captains)));
     for (const tag of names) root.child(this.tag(tag, t));
     if (frame.scale >= 0.6) {
       const sign = (ship, on = 1) => {
@@ -313,6 +316,38 @@ export default class Harbor extends View {
     const loud = calls === "blocked" ? t.blocked : calls === "error" ? t.ansi5 : null;
     const el = div().id("flag-" + id).px(5).rounded(4).h(16).max_w(width).truncate().text_size(11).bg(loud ?? t.popover).text_color(loud ? t.canvas : t.muted).child(name);
     return click ? el.cursor_pointer().tooltip(about).on_click(() => run("space.select", { id })) : el;
+  }
+
+  // Shows an agent's character sheet while the pointer rests on it. Only one card is open at a time.
+  hint(a, el, t, anchor, captains) {
+    const trigger = el.on_hover((on, cx) => {
+      if (on) {
+        this.over = a.address;
+        this.count(a.address, cx);
+        cx.timer.after(350, cx => { if (this.over === a.address) { this.hinted = a.address; cx.notify(); } });
+      } else if (this.over === a.address) {
+        this.over = this.hinted = null;
+        cx.notify();
+      }
+    });
+    return Popup.new("hint-" + a.address, trigger).anchor(anchor)
+      .when(this.hinted === a.address, el => el.content(agentCard(t, a, this.stats.get(a.address)?.found, (file, b) => this.film(file, b), captains.get(a.home))));
+  }
+
+  // Asks for an agent's numbers, at most every ten seconds. Agents on another machine, and all but Claude Code, have none.
+  count(address, cx) {
+    const last = this.stats.get(address);
+    if (checking() || address.includes("/") || (last && Date.now() - last.at < 10000)) return;
+    this.stats.set(address, { at: Date.now(), found: last?.found ?? null });
+    cx.spawn(async cx => {
+      let found = null;
+      try {
+        const { name, pid } = JSON.parse((await hc(["get", address, "--json"])).stdout).foreground;
+        if (name === "claude") found = readStats((await exec("perl", [appHome() + "/mods/drowned-bells/stats.pl", String(pid)])).stdout);
+      } catch {}
+      this.stats.set(address, { at: Date.now(), found });
+      cx.notify();
+    });
   }
 
   target(id, b, text, go) {

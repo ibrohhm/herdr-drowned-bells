@@ -1,8 +1,8 @@
-# Breaks model.js on purpose, one way at a time, and checks that the tests notice. Names as arguments run only those.
+# Breaks model.js and stats.pl on purpose, one way at a time, and checks that the tests notice. Names as arguments run only those.
 import pathlib, subprocess, os, sys
 from concurrent.futures import ThreadPoolExecutor
 P = pathlib.Path(__file__).resolve().parent.parent; S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True)
-src = (P/"mods/drowned-bells/model.js").read_text()
+src = (P/"mods/drowned-bells/model.js").read_text(); counter = (P/"mods/drowned-bells/stats.pl").read_text()
 muts = {
  "pier stops at six": ("=> seats ? seats.front.length + seats.back.length : maxShown", "=> maxShown"),
  "two pirates on one seat": (" || behind.size === back.length", ""),
@@ -189,15 +189,42 @@ muts = {
  "boat too wide": ('sit: true, span: 120', 'sit: true, span: 150'),
  "tags overflow": ('y: Math.min(foot + 3, height - members.length * line - 2)', 'y: foot + 3'),
  "pier tags overflow": ('const top = Math.min(frame.y + p.foot * frame.scale + 3, height - used.length * line - 2)', 'const top = frame.y + p.foot * frame.scale + 3'),
+ "levels all alike": ("level * level * 1000", "level * 4000"),
+ "level zero": ("Math.max(1, Math.floor(Math.sqrt(written / 1000)))", "Math.floor(Math.sqrt(written / 1000))"),
+ "xp never starts over": ("(written - from) / (next - from)", "written / next"),
+ "stamina below nothing": ("Math.max(0, shortened - context)", "shortened - context"),
+ "stamina upside down": ("left / shortened : 0", "context / shortened : 0"),
+ "limit invented": ("stamina: shortened ? {", "stamina: true ? {"),
+ "never tired": ('share > 0.25 ? "tired"', 'share >= 0 ? "tired"'),
+ "bar full too early": ("Math.max(1, Math.floor(share * 10))", "Math.max(1, Math.round(share * 10))"),
+ "bar empty too early": ("Math.max(1, Math.floor(share * 10))", "Math.floor(share * 10)"),
+ "two pirates in one color": ('color: "ansi13"', 'color: "ansi9"'),
+ "name hard to read": ('color: "ansi12"', 'color: "ansi8"'),
+ "thousand k": ("n < 999500", "n < 1000000"),
+ "date read as version": ("(?!\\d)/.exec(id)", "/.exec(id)"),
+ "wrong numbers shown": ('.every(k => Number.isFinite(s[k]))', '.every(k => k in s)'),
+ "model may be missing": ('typeof s.model === "string" && ', ''),
 }
-if sys.argv[1:]: muts = {k: muts[k] for k in sys.argv[1:]}
+perl = {
+ "message counted twice": ("$used{$message} = ", '$used{$message . $.} = '),
+ "every line a prompt": (' if $line =~ /"origin":\\{"kind":"human"/', ''),
+ "new cache forgotten": ("$_->[0] + $_->[1]", "$_->[0]"),
+ "context without cache": ("$n[0] + $n[1] + $n[2]", "$n[0]"),
+ "first usage wins": ('/.*"usage":', '/"usage":'),
+ "new context forgotten": ('$context = $1 if', '$context = 0 if'),
+ "cut forgotten": ('$shortened = $1 if', '$shortened = 0 if'),
+ "any process name": ('/^\\d+$/', '/./'),
+ "any session name": ('"([0-9a-f-]+)"/ or', '"([^"]+)"/ or'),
+}
+if sys.argv[1:]: perl = {k: perl[k] for k in sys.argv[1:] if k in perl}; sys.argv[1:] = [k for k in sys.argv[1:] if k not in perl]; muts = {k: muts[k] for k in sys.argv[1:]}
 (S/"mut").mkdir(exist_ok=True)
 def run(item):
     name,(a,b) = item
-    if src.count(a) != 1: return name, "BAD MUTATION"
-    f = S/"mut"/(name.replace(" ","-")+".mjs"); f.write_text(src.replace(a,b))
-    r = subprocess.run(["node","--test",str(P/"model.test.mjs")],env={**os.environ,"MODEL":f.as_uri()},capture_output=True)
+    text, end, env = (counter, ".pl", "STATS") if name in perl else (src, ".mjs", "MODEL")
+    if text.count(a) != 1: return name, "BAD MUTATION"
+    f = S/"mut"/(name.replace(" ","-")+end); f.write_text(text.replace(a,b))
+    r = subprocess.run(["node","--test",str(P/"model.test.mjs")],env={**os.environ,env:f.as_uri() if env == "MODEL" else str(f)},capture_output=True)
     return name, "caught" if r.returncode else "NOT CAUGHT"
-with ThreadPoolExecutor(4) as ex: res = list(ex.map(run, muts.items()))
+with ThreadPoolExecutor(4) as ex: res = list(ex.map(run, {**muts, **perl}.items()))
 bad = [r for r in res if r[1] != "caught"]
 print(f"breaks caught: {len(res)-len(bad)}/{len(res)}", bad or ""); sys.exit(bool(bad))
