@@ -53,6 +53,8 @@ You are the Bell Keeper, the last living person in the harbor. Ghosts can do the
 
 Hover over a pirate or a card for the character sheet: job, quest, level, stamina and more.
 
+<p align="center"><img src="docs/sheets.png" alt="Six character sheets, one per pirate, each in its own color, with portrait, level, quest, stamina, XP and token counts" width="952"></p>
+
 ## Install
 
 Made with Herdr 0.1.21 on macOS. Linux and Windows are untested.
