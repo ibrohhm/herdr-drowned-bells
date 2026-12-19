@@ -19,7 +19,7 @@
 
 Your agents become ghost pirates and your spaces become their ships. One look at the harbor tells you who works, who rests and who needs you.
 
-<p align="center"><img src="docs/overview.png" alt="The harbor: a big ship, three small ships, two pirates at work on the pier, one calling at the bell tower and one on the small boat" width="1000"></p>
+<p align="center"><img src="docs/overview.png" alt="The harbor: a big ship with a lookout, three small ships, four pirates at work with a box, a quill, a hammer and a pot, one firing a flare at the bell tower and one on the small boat" width="1000"></p>
 
 - **Agents:** Tobb, Isolde, Sister Brine, Old Ladle, Nix and Hodd. Where they stand is what they do.
   - **Working:** on the pier. Tobb fires the cannon, Isolde draws on the map, Brine hammers a bell, Ladle stirs the pot, Nix scrubs the planks and Hodd lifts boxes.
@@ -33,7 +33,7 @@ Your agents become ghost pirates and your spaces become their ships. One look at
 - **The bell:** click it. If someone is calling, it takes you to the agent that has waited longest. If not, it just rings.
 - **Evening light:** it wanders slowly through the clouds.
 
-<p align="center"><img src="docs/sidebar.png" alt="The sidebar: captains of three ships with their crew below" width="268"></p>
+<p align="center"><img src="docs/sidebar.png" alt="The sidebar: captains of four ships with their crew below" width="268"></p>
 
 ## The story
 
