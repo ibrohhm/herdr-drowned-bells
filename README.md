@@ -57,11 +57,25 @@ Hover over anyone for the name, the tab and the state.
 
 Made with Herdr 0.1.21 on macOS. Linux and Windows are untested.
 
+### Tell your agent
+
+Paste this to an agent in Herdr:
+
+```text
+Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/ibrohhm/herdr-drowned-bells/tree/main
+```
+
+For the agent: [RECIPE.md](RECIPE.md) describes the layout. Copy only `layouts/drowned-bells.json` and `mods/drowned-bells/` to the same places in Herdr's app home. The bell sound below changes the person's settings for all layouts, so ask first.
+
+The mod uses no network and starts no programs. It remembers which pirate belongs to which tab and which sail to which space, in Herdr's own storage.
+
+### By hand
+
 ```sh
 git clone https://github.com/ibrohhm/herdr-drowned-bells
 cd herdr-drowned-bells
-cp -R herdr/mods/drowned-bells ~/.config/herdr-app/mods/
-cp herdr/layouts/drowned-bells.json ~/.config/herdr-app/layouts/
+cp -R mods/drowned-bells ~/.config/herdr-app/mods/
+cp layouts/drowned-bells.json ~/.config/herdr-app/layouts/
 herdr-app check ~/.config/herdr-app/mods/drowned-bells
 herdr-app do layout.switch --name drowned-bells
 ```
@@ -93,7 +107,7 @@ python3 tools/strips.py   # the frames of every animation, after changing a .web
 python3 tools/header.py   # the cast strip at the top of this README
 ```
 
-[PLAN.md](PLAN.md) has the full list, the order to run them in, and all the rules of the harbor.
+[PLAN.md](PLAN.md) has the full list, the order to run them in, and all the rules of the harbor. [RECIPE.md](RECIPE.md) is the brief to build it again from an empty folder.
 
 ## Tests
 

@@ -2,7 +2,7 @@
 import pathlib, re, shutil, subprocess, tempfile
 from concurrent.futures import ProcessPoolExecutor
 P = pathlib.Path(__file__).resolve().parent.parent; S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True)
-A = P/"herdr/mods/drowned-bells/assets"; B = P/"bright"
+A = P/"mods/drowned-bells/assets"; B = P/"bright"
 SAT, LIGHT, TINT, MIX = .72, .80, (110,170,180), .28
 STILL = ["maren","tobb","isolde","brine","ladle","nix"]; MOVING = ["tobb-fire","nix-scrub","maren-watch","maren-shout-blocked","maren-shout-error"]
 def sh(cmd, data=None): return subprocess.run(cmd,input=data,capture_output=True,check=True).stdout

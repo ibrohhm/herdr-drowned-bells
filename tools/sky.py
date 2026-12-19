@@ -1,6 +1,6 @@
 # sky-0.png to sky-2.png: only the warm cloud pixels of sea.png, brighter. Each layer holds other patches of the sky, so the light wanders when they pulse at their own pace.
 import math, pathlib, subprocess
-A = pathlib.Path(__file__).resolve().parent.parent/"herdr/mods/drowned-bells/assets"; S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True)
+A = pathlib.Path(__file__).resolve().parent.parent/"mods/drowned-bells/assets"; S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True)
 W, H, TOP, BAND = 1800, 508, 100, 120; TOWER = range(1190, 1306)            # the near bell tower is warm too, but it is stone
 sea = subprocess.run(["ffmpeg","-v","error","-i",str(A/"sea.png"),"-vf",f"scale={W}:{H}:flags=neighbor","-f","rawvideo","-pix_fmt","rgb24","-"],capture_output=True,check=True).stdout
 assert len(sea) == W*H*3

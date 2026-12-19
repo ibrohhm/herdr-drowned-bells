@@ -1,7 +1,7 @@
 # The captain's animations: PixelLab's shout with the pirate hat put on every frame, and a calm watch drawn from maren-hat.png. Canvas 80x88.
 import math, subprocess, sys
 from hat import P, S, pirate_hat, img as calm
-A = P/"herdr/mods/drowned-bells/assets"; W, H, UP = 80, 88, 8
+A = P/"mods/drowned-bells/assets"; W, H, UP = 80, 88, 8
 HAT = pirate_hat(); BLACK = (12,10,18,255)
 def load(p):
     r = subprocess.run(["ffmpeg","-v","error","-i",str(p),"-f","rawvideo","-pix_fmt","rgba","-"],capture_output=True,check=True).stdout

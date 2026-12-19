@@ -1,6 +1,6 @@
 # fogbank.png: a low bank of night fog, as large as a ship (176 x 116), soft in a few steps.
 import math, pathlib, random, subprocess
-A = pathlib.Path(__file__).resolve().parent.parent/"herdr/mods/drowned-bells/assets"; W, H = 176, 116; rnd = random.Random(11)
+A = pathlib.Path(__file__).resolve().parent.parent/"mods/drowned-bells/assets"; W, H = 176, 116; rnd = random.Random(11)
 puffs = []
 for _ in range(95):
     x = rnd.uniform(16, W-16); side = 1-abs(x-W/2)/(W/2); r = rnd.uniform(8, 13)+9*side

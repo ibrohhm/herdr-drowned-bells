@@ -1,6 +1,6 @@
 # boat-front.png: the near side of the small boat, cut from the finished harbor picture.
 import pathlib, subprocess
-P = pathlib.Path(__file__).resolve().parent.parent; S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True); A = P/"herdr/mods/drowned-bells/assets"
+P = pathlib.Path(__file__).resolve().parent.parent; S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True); A = P/"mods/drowned-bells/assets"
 X, Y, W, H = 376, 204, 136, 72
 def load(p, w, h, vf="null"):
     r = subprocess.run(["ffmpeg","-v","error","-i",str(p),"-vf",vf,"-f","rawvideo","-pix_fmt","rgba","-"],capture_output=True,check=True).stdout
@@ -20,7 +20,7 @@ subprocess.run(["ffmpeg","-v","error","-y","-f","rawvideo","-pix_fmt","rgba","-s
 js = '''const m=await import(process.argv[1]);const f={scale:8,x:-376*8,y:-184*8};const ks=Object.keys(m.members);
 const sets=[...ks.map(k=>[k]),["tobb","nix","brine"]];console.log(JSON.stringify(sets.map(s=>m.arrange(s.map((who,i)=>({address:"t"+i,status:"done",who,away:false,since:i})),f).placed.map(p=>[p.agent.who,p.x,p.y,p.w,p.h].map(v=>typeof v==="number"?Math.round(v):v)))))'''
 import json
-sets = json.loads(subprocess.run(["node","--input-type=module","-e",js,(P/"herdr/mods/drowned-bells/model.js").as_uri()],capture_output=True,check=True,text=True).stdout)
+sets = json.loads(subprocess.run(["node","--input-type=module","-e",js,(P/"mods/drowned-bells/model.js").as_uri()],capture_output=True,check=True,text=True).stdout)
 cmd = ["ffmpeg","-v","error","-y","-i",str(A/"harbor.png"),"-i",str(A/"boat-front.png")]; fc = ""; n = 2
 for i, crew in enumerate(sets):
     fc += f"[0]crop=272:180:{(376+803)*2}:{(184+110)*2},scale=1088:720:flags=neighbor[b{i}];"; last = f"b{i}"

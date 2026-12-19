@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-const m = await import(process.env.MODEL ?? new URL("./herdr/mods/drowned-bells/model.js", import.meta.url).href);
+const m = await import(process.env.MODEL ?? new URL("./mods/drowned-bells/model.js", import.meta.url).href);
 const agent = (address, status, more = {}) => ({ address, status, pane: "p" + address, app: "claude", ...more });
 const live = (address, status, more = {}) => ({ address, status, state: "live", ...more });
 const space = (id, active) => ({ id, name: "space " + id, active, tabs: [] });
@@ -330,7 +330,7 @@ test("only working pirates with a work animation play it, and every picture exis
   for (const place of ["tower", "boat", undefined]) assert.deepEqual(m.look("tobb", place), { file: "tobb.png", wide: 1 });
   assert.deepEqual(m.look("maren"), { file: "maren.png", wide: 1 });
   for (const who of [...Object.keys(m.members), "maren"]) for (const place of Object.keys(m.places))
-    assert.ok(existsSync(new URL("./herdr/mods/drowned-bells/assets/" + m.look(who, place).file, import.meta.url)), who);
+    assert.ok(existsSync(new URL("./mods/drowned-bells/assets/" + m.look(who, place).file, import.meta.url)), who);
 });
 test("cannon smoke never reaches the next pirate", () => {
   const placed = m.arrange(workers("tobb", "isolde"), one).placed, of = who => placed.find(p => p.agent.who === who);
@@ -381,7 +381,7 @@ test("two usual tab names side by side are not cut in a short panel", () => {
   for (const g of list) assert.ok(g.width >= g.agents[0].label.length * 6, g.agents[0].label);
 });
 test("on the boat the near side hides the legs of everyone in front, and nothing above them", () => {
-  const b = m.boatFront, file = fileURLToPath(new URL("./herdr/mods/drowned-bells/assets/boat-front.png", import.meta.url));
+  const b = m.boatFront, file = fileURLToPath(new URL("./mods/drowned-bells/assets/boat-front.png", import.meta.url));
   const raw = execFileSync("ffmpeg", ["-v", "error", "-i", file, "-f", "rawvideo", "-pix_fmt", "rgba", "-"]);
   assert.equal(raw.length, b.w * 2 * b.h * 2 * 4);
   const solid = (x, y) => raw[(Math.floor((y - b.y) * 2) * b.w * 2 + Math.floor((x - b.x) * 2)) * 4 + 3] > 0;
@@ -414,7 +414,7 @@ test("on the boat everyone fits under the roof", () => {
 test("a work animation is shown in its true shape, and keeps moving", () => {
   assert.equal(m.look("nix", "pier").file, "nix-scrub.webp"); assert.equal(m.look("nix", "ship").file, "nix.png");
   for (const { file, wide } of Object.values(m.acts)) {
-    const b = readFileSync(new URL("./herdr/mods/drowned-bells/assets/" + file, import.meta.url));
+    const b = readFileSync(new URL("./mods/drowned-bells/assets/" + file, import.meta.url));
     const size = at => b.readUIntLE(at, 3) + 1;
     assert.equal(b.toString("latin1", 12, 16), "VP8X", file); assert.ok(b[20] & 2, file + " is not animated");
     assert.equal(size(24) / size(27), wide, file);
@@ -431,7 +431,7 @@ test("the captain shouts exactly while someone needs the person, and the picture
   for (const calm of [[], ["idle"], ["done"], ["working", "done"]]) assert.equal(pose(...calm), "maren-watch.webp", calm.join());
   const b = m.captainBox(one);
   for (const mood of ["blocked", "error", "resting"]) {
-    const file = readFileSync(new URL("./herdr/mods/drowned-bells/assets/" + m.captainLook(mood), import.meta.url));
+    const file = readFileSync(new URL("./mods/drowned-bells/assets/" + m.captainLook(mood), import.meta.url));
     assert.ok(file[20] & 2, mood); assert.equal((file.readUIntLE(24, 3) + 1) / (file.readUIntLE(27, 3) + 1), b.w / b.h, mood);
   }
 });
@@ -452,7 +452,7 @@ test("cards move only while working, with the same animation as on the pier", ()
 test("the crew wears night colors, and the ghost light in the eyes stays at full strength", { skip: !!process.env.MODEL }, () => {
   const pixels = path => execFileSync("ffmpeg", ["-v", "error", "-i", fileURLToPath(new URL(path, import.meta.url)), "-f", "rawvideo", "-pix_fmt", "rgba", "-"], { maxBuffer: 1 << 26 });
   for (const who of ["maren", ...cast5]) {
-    const now = pixels(`./herdr/mods/drowned-bells/assets/${who}.png`), before = pixels(`./bright/${who}.png`);
+    const now = pixels(`./mods/drowned-bells/assets/${who}.png`), before = pixels(`./bright/${who}.png`);
     assert.equal(now.length, before.length, who);
     let light = 0, was = 0, glow = 0;
     for (let i = 0; i < now.length; i += 4) {
@@ -469,12 +469,12 @@ test("the crew wears night colors, and the ghost light in the eyes stays at full
 test("the captain's card shows the same mood as the harbor, in the same shape and speed", () => {
   for (const mood of ["blocked", "error", "working", "resting"]) {
     assert.equal(m.captainCard(mood), `card-${m.captainLook(mood)}`);
-    const [harbor, card] = [m.captainLook(mood), m.captainCard(mood)].map(f => execFileSync("webpmux", ["-info", fileURLToPath(new URL("./herdr/mods/drowned-bells/assets/" + f, import.meta.url))]).toString());
+    const [harbor, card] = [m.captainLook(mood), m.captainCard(mood)].map(f => execFileSync("webpmux", ["-info", fileURLToPath(new URL("./mods/drowned-bells/assets/" + f, import.meta.url))]).toString());
     const shape = s => [s.match(/Canvas size: .*/)[0], [...s.matchAll(/^\s*\d+:\s+(?:\S+\s+){5}(\d+)/gm)].reduce((sum, r) => sum + Number(r[1]), 0)];
     assert.ok(shape(card)[1] > 0); assert.deepEqual(shape(card), shape(harbor), mood);
     for (const sail of m.sails) {
       const file = m.captainCard(mood, sail); assert.equal(file, sail === "grey" ? m.captainCard(mood) : `card-${sail}-${m.captainLook(mood)}`);
-      assert.deepEqual(shape(execFileSync("webpmux", ["-info", fileURLToPath(new URL("./herdr/mods/drowned-bells/assets/" + file, import.meta.url))]).toString()), shape(harbor), file);
+      assert.deepEqual(shape(execFileSync("webpmux", ["-info", fileURLToPath(new URL("./mods/drowned-bells/assets/" + file, import.meta.url))]).toString()), shape(harbor), file);
     }
   }
 });
@@ -509,14 +509,14 @@ test("a sinking pirate starts whole and dry, only goes down, and leaves nothing 
 test("the water moves at the feet, or at the edge that hides the legs", () => {
   const b = { x: 10, y: 100, w: 40, h: 40 }, at = place => { const w = m.waterBox({ ...b, place }); return w.y + w.h * 0.7; };
   assert.ok(at("pier") > b.y + b.h * 0.9 && at("tower") <= b.y + b.h); for (const p of ["ship", "boat"]) assert.ok(at(p) < b.y + b.h * 0.8);
-  for (const f of ["ripple.webp", "bubbles.png"]) assert.ok(existsSync(new URL("./herdr/mods/drowned-bells/assets/" + f, import.meta.url)));
+  for (const f of ["ripple.webp", "bubbles.png"]) assert.ok(existsSync(new URL("./mods/drowned-bells/assets/" + f, import.meta.url)));
 });
 
 test("the moving water covers the line where the ship is cut off, and really moves", () => {
   const w = m.onShip(m.bigBerth, m.parts.wake), line = m.shipDeck.y + m.shipDeck.h;
   assert.ok(w.y < line - 4 && w.y + w.h > line + 4 && w.x <= m.shipFront.x && w.x + w.w <= 0 && w.y + w.h <= m.scene.height);
   for (const [f, shape] of [["wake.webp", w.w / w.h], ["ripple.webp", 2]]) {
-    const b = readFileSync(new URL("./herdr/mods/drowned-bells/assets/" + f, import.meta.url));
+    const b = readFileSync(new URL("./mods/drowned-bells/assets/" + f, import.meta.url));
     assert.ok(b[20] & 2, f); assert.equal((b.readUIntLE(24, 3) + 1) / (b.readUIntLE(27, 3) + 1), shape, f);
   }
 });
@@ -527,7 +527,7 @@ test("the whole ship, its lights and its crew fit in the part that sinks", () =>
   for (const who of cast5) for (const p of m.arrange(resting(who, who), one).placed) assert.ok(p.x >= d.x && p.y >= d.y && p.x + p.w <= d.x + d.w, who);
 });
 test("sea, ship and water together are the harbor as it was", { skip: !!process.env.MODEL }, () => {
-  const art = name => fileURLToPath(new URL("./herdr/mods/drowned-bells/assets/" + name, import.meta.url)), p = m.picture;
+  const art = name => fileURLToPath(new URL("./mods/drowned-bells/assets/" + name, import.meta.url)), p = m.picture;
   const raw = args => execFileSync("ffmpeg", ["-v", "error", ...args, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { maxBuffer: 1 << 27 });
   const at = b => `${(b.x - p.x) * 2}:${(b.y - p.y) * 2}`;
   const now = raw(["-i", art("sea.png"), "-i", art("ship.png"), "-i", art("ship-water.png"), "-i", art("ship-front.png"), "-filter_complex",
@@ -579,7 +579,7 @@ test("a workspace keeps its sail color, and new ones get a free color", () => {
   assert.equal(later.sails.get("c"), first.sails.get("c")); assert.equal(later.sails.get("a"), first.sails.get("a"));
   assert.equal(new Set(later.sails.values()).size, 3); assert.equal(later.saved.b, saved.b);
   assert.ok(m.sails.includes(m.hoist([space("x", true)], { x: "pink" }).sails.get("x")));
-  for (const s of m.sails) for (const kind of ["ship", "far"]) assert.ok(existsSync(new URL(`./herdr/mods/drowned-bells/assets/${kind}-${s}.png`, import.meta.url)), s);
+  for (const s of m.sails) for (const kind of ["ship", "far"]) assert.ok(existsSync(new URL(`./mods/drowned-bells/assets/${kind}-${s}.png`, import.meta.url)), s);
 });
 test("changing the workspace makes no mist, but coming home from the pier does", () => {
   for (const [from, to] of [["ship", "far-0"], ["far-1", "ship"], ["far-1", "far-0"]]) assert.equal(m.track(was(box("t1", from)), [box("t1", to)], new Map(), 5).size, 0, from + to);
@@ -615,7 +615,7 @@ test("a switch sends both ships on their way, and nothing else moves", () => {
 test("a ship beyond the pier comes through the mist, never across the pier", () => {
   const out = m.voyages(berths(["a", front], ["c", starboard]), berths(["a", starboard], ["c", front]), new Map(), 0);
   assert.deepEqual([out.get("a").kind, out.get("c").kind], ["mist", "mist"]);
-  const png = readFileSync(new URL("./herdr/mods/drowned-bells/assets/fogbank.png", import.meta.url)); // as large as a ship, so it is never stretched
+  const png = readFileSync(new URL("./mods/drowned-bells/assets/fogbank.png", import.meta.url)); // as large as a ship, so it is never stretched
   assert.equal(png.readUInt32BE(16) / png.readUInt32BE(20), m.parts.far.w / m.parts.far.h);
 });
 test("a closed workspace sinks after its crew, and the next ship waits until the front is free", () => {
@@ -686,7 +686,7 @@ test("every captain stands at the same spot of the ship, as large as the ship is
   }
 });
 test("a captain keeps the coat color when the ship comes forward", () => {
-  const size = f => { const b = readFileSync(new URL("./herdr/mods/drowned-bells/assets/" + f, import.meta.url)); assert.ok(b[20] & 2, f); return (b.readUIntLE(24, 3) + 1) / (b.readUIntLE(27, 3) + 1); };
+  const size = f => { const b = readFileSync(new URL("./mods/drowned-bells/assets/" + f, import.meta.url)); assert.ok(b[20] & 2, f); return (b.readUIntLE(24, 3) + 1) / (b.readUIntLE(27, 3) + 1); };
   for (const mood of ["blocked", "error", "working", "resting"]) {
     const look = m.captainLook(mood);
     for (const sail of m.sails) {
@@ -743,7 +743,7 @@ test("every picture a call needs is loaded before the call", () => {
     for (const f of [m.bellLook(mood), `glow-${mood}.png`, ...berths.map(b => m.shipCaptain(b, mood))]) assert.ok(ready.includes(f), f);
     for (const sail of m.sails) assert.ok(m.cardStandby(m.sails).includes(m.captainCard(mood, sail)), sail);
   }
-  for (const list of [ready, m.cardStandby([...m.sails, "red"])]) { assert.equal(new Set(list).size, list.length); for (const f of list) assert.ok(existsSync(new URL("./herdr/mods/drowned-bells/assets/" + f, import.meta.url)), f); }
+  for (const list of [ready, m.cardStandby([...m.sails, "red"])]) { assert.equal(new Set(list).size, list.length); for (const f of list) assert.ok(existsSync(new URL("./mods/drowned-bells/assets/" + f, import.meta.url)), f); }
   assert.equal(m.bellLook("blocked"), "bell-swing.webp"); for (const mood of ["error", "working", "resting"]) assert.equal(m.bellLook(mood), "bell.png");
 });
 
@@ -751,7 +751,7 @@ test("a clicked bell swings whole swings, as long as its sound, and then hangs s
   assert.equal(m.ringing(0, Date.now()), false, "nobody has clicked yet"); assert.equal(m.ringing(1000, 1000), true);
   assert.equal(m.ringing(1000, 1000 + m.ringTime - 1), true); assert.equal(m.ringing(1000, 1000 + m.ringTime), false);
   assert.equal(m.bellLook("resting", true), "bell-swing.webp"); assert.equal(m.bellLook("resting", false), "bell.png");
-  const file = f => fileURLToPath(new URL("./herdr/mods/drowned-bells/" + f, import.meta.url));
+  const file = f => fileURLToPath(new URL("./mods/drowned-bells/" + f, import.meta.url));
   const info = execFileSync("webpmux", ["-info", file("assets/bell-swing.webp")]).toString(), swing = [...info.matchAll(/^\s*\d+:\s+(?:\S+\s+){5}(\d+)/gm)].reduce((sum, r) => sum + Number(r[1]), 0);
   assert.ok(swing > 0 && m.ringTime % swing === 0, "it must not stop in the middle of a swing");
   const sound = 1000 * execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file("sounds/blocked.mp3")]).toString();
@@ -759,7 +759,7 @@ test("a clicked bell swings whole swings, as long as its sound, and then hangs s
 });
 
 test("the light in the clouds lies only on the warm sky, never on the tower, and never pulses in step", () => {
-  const raw = (file, w, h) => { const b = execFileSync("ffmpeg", ["-v", "error", "-i", fileURLToPath(new URL("./herdr/mods/drowned-bells/assets/" + file, import.meta.url)), "-vf", `scale=${w}:${h}:flags=neighbor`, "-f", "rawvideo", "-pix_fmt", "rgba", "-"], { maxBuffer: 1 << 26 }); assert.equal(b.length, w * h * 4); return b; };
+  const raw = (file, w, h) => { const b = execFileSync("ffmpeg", ["-v", "error", "-i", fileURLToPath(new URL("./mods/drowned-bells/assets/" + file, import.meta.url)), "-vf", `scale=${w}:${h}:flags=neighbor`, "-f", "rawvideo", "-pix_fmt", "rgba", "-"], { maxBuffer: 1 << 26 }); assert.equal(b.length, w * h * 4); return b; };
   const { w, h } = m.picture, sea = raw("sea.png", w, h), dx = m.skyBand.x - m.picture.x, dy = m.skyBand.y - m.picture.y, tower = [m.arch.x - m.picture.x - 18, m.arch.x + m.arch.w - m.picture.x + 18];
   for (const { file } of m.skyLights) {
     const layer = raw(file, m.skyBand.w, m.skyBand.h); let lit = 0, wrong = 0;
@@ -773,7 +773,7 @@ test("the light in the clouds lies only on the warm sky, never on the tower, and
   for (let i = 1; i < p.length; i++) assert.ok(p[i] / p[i - 1] > 1.15 && p[i] % p[0] !== 0); assert.ok(p[0] >= 5000, "calm, no flicker");
 });
 
-const assets = new URL("./herdr/mods/drowned-bells/assets/", import.meta.url), webps = () => readdirSync(assets).filter(f => f.endsWith(".webp"));
+const assets = new URL("./mods/drowned-bells/assets/", import.meta.url), webps = () => readdirSync(assets).filter(f => f.endsWith(".webp"));
 const size = f => { const b = readFileSync(new URL(f, assets)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
 test("nothing moves by itself: one animated picture or loop makes Herdr redraw nonstop", () => {
   for (const f of ["main.js", "cards.js"]) {

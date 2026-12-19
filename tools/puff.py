@@ -1,6 +1,6 @@
 # mist.png: the pirates' puff of mist in the colors of the ships' fog (fogbank.py), same canvas as before.
 import math, pathlib, random, subprocess
-P = pathlib.Path(__file__).resolve().parent.parent/"herdr/mods/drowned-bells/assets"
+P = pathlib.Path(__file__).resolve().parent.parent/"mods/drowned-bells/assets"
 OW, OH = 224, 192
 W = 72; H = round(W*OH/OW); rnd = random.Random(5); puffs = []
 for _ in range(60):

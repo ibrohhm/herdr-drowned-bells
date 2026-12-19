@@ -2,7 +2,7 @@
 import pathlib, subprocess, os, sys
 from concurrent.futures import ThreadPoolExecutor
 P = pathlib.Path(__file__).resolve().parent.parent; S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True)
-src = (P/"herdr/mods/drowned-bells/model.js").read_text()
+src = (P/"mods/drowned-bells/model.js").read_text()
 muts = {
  "strip one frame late": ("while (left >= times[index])", "while (left > times[index])"),
  "frame never ends": ("stays: times[index] - left", "stays: times[index]"),

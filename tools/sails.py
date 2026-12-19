@@ -1,6 +1,6 @@
 # The crew's ship in five sail colors: ship-<sail>.png (big, down to the waterline) and far-<sail>.png (small, misty, with reflection), plus far-front.png.
 import pathlib, random, subprocess
-P = pathlib.Path(__file__).resolve().parent.parent; S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True); A = P/"herdr/mods/drowned-bells/assets"
+P = pathlib.Path(__file__).resolve().parent.parent; S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True); A = P/"mods/drowned-bells/assets"
 SAILS = {"grey": None, "red": (158,78,66), "gold": (164,128,62), "blue": (74,108,158), "bone": (178,170,146), "green": (78,136,84)}
 def sh(c, d=None): return subprocess.run(c, input=d, capture_output=True, check=True).stdout
 def load(p, w, h, vf="null"):

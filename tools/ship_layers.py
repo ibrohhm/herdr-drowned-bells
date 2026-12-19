@@ -1,7 +1,7 @@
 # Splits the harbor into the sea without the ship, the ship, its near side, and its reflection with the mooring rope.
 import pathlib
 from concurrent.futures import ProcessPoolExecutor
-HERE = pathlib.Path(__file__).resolve().parent; S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True); A = pathlib.Path(__file__).resolve().parent.parent/"herdr/mods/drowned-bells/assets"
+HERE = pathlib.Path(__file__).resolve().parent; S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True); A = pathlib.Path(__file__).resolve().parent.parent/"mods/drowned-bells/assets"
 X, W, DECK, WY, WH = -320, 380, 246, 140, 148
 def draw(kind):
     s = (HERE/"long_pier.py").read_text()

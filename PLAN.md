@@ -295,9 +295,10 @@ Grouped by ship: a captain card per workspace, with a card per agent below. Our 
 ## Files
 
 - `LICENSE` (MIT, for code, text and sound), `LICENSE-ART` (the pictures; PixelLab does not allow training AI models on them), `LICENSE-APACHE` and `NOTICE` (the parts based on Herdr).
+- `RECIPE.md`, `preview.png`: for herdr.dev. The folders `layouts/` and `mods/` must stay at the top level for it. The preview is a real shot with invented names; the spaces, tabs and terminal text in it are painted over.
 - `README.md`, `docs/`: the introduction and its pictures. `tools/header.py` makes the cast strip; `overview.png` and `sidebar.png` are real shots with invented names.
-- `herdr/mods/drowned-bells/`: the mod. `model.js` has the rules, `main.js` draws the harbor, `cards.js` the sidebar, `assets/` the pictures.
-- `herdr/layouts/drowned-bells.json`: the layout. Both are installed in `~/.config/herdr-app/`; change them here first, then copy.
+- `mods/drowned-bells/`: the mod. `model.js` has the rules, `main.js` draws the harbor, `cards.js` the sidebar, `assets/` the pictures.
+- `layouts/drowned-bells.json`: the layout. Both are installed in `~/.config/herdr-app/`; change them here first, then copy.
 - `model.test.mjs`: run with `node --test model.test.mjs`. Needs `ffmpeg` and `webpmux`.
 - `tools/`: the scripts that make the pictures, and `breaks.py`. They write straight into `assets/`; previews go to `tools/work/`, which can be deleted. Run on 2026-12-19, they gave exactly the live pictures. Order, when one changes:
   - Captains and crew: `hat.py`, `captain.py` (then copy its three `maren-*.webp` from `assets/` to `bright/`), `night.py`, `card.py`, `mates.py`, `cards_coats.py`
@@ -308,7 +309,7 @@ Grouped by ship: a captain card per workspace, with a card per agent below. Our 
   - Fog, mist, moving water: `fogbank.py`, `puff.py`, `water.py`
   - New sail color: add it in `sails.py`, `mates.py` and in `sails` in `model.js`, then run `sails.py`, `mates.py`, `cards_coats.py`
 - `bright/`: the crew pictures before the night colors.
-- `herdr/mods/drowned-bells/sounds/blocked.mp3`: the bell.
+- `mods/drowned-bells/sounds/blocked.mp3`: the bell.
 - `settings-before-bells.json`: Herdr's settings before our sounds. Personal, so not in git.
 - `base-ghost-dark.png`, `maren-hat.png`, `maren-shout/`, `wreck-source.png`, `harbor.png`: sources that the scripts read.
 - `harbor-source.png`, `tobb-fire/`, `nix-scrub/`: originals from ChatGPT and PixelLab. No script reads them, but they cannot be made again.

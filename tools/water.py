@@ -1,6 +1,6 @@
 # wake.webp: moving water along the waterline of the ship. ripple.webp: rings that spread from a sinking pirate. Both loop without a seam.
 import math, pathlib, random, subprocess
-S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True); A = pathlib.Path(__file__).resolve().parent.parent/"herdr/mods/drowned-bells/assets"; T = 2*math.pi
+S = pathlib.Path(__file__).resolve().parent/"work"; S.mkdir(exist_ok=True); A = pathlib.Path(__file__).resolve().parent.parent/"mods/drowned-bells/assets"; T = 2*math.pi
 def build(name, frames, w, h, up, ms):
     D = S/name; D.mkdir(exist_ok=True); args = []
     for f in D.glob("*.png"): f.unlink()
