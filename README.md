@@ -55,16 +55,18 @@ Hover over anyone for the name, the tab and the state.
 
 ## Install
 
-Made with Herdr 0.1.21 on macOS. Linux and Windows are untested. Run these in this folder:
+Made with Herdr 0.1.21 on macOS. Linux and Windows are untested.
 
 ```sh
+git clone https://github.com/ibrohhm/herdr-drowned-bells
+cd herdr-drowned-bells
 cp -R herdr/mods/drowned-bells ~/.config/herdr-app/mods/
 cp herdr/layouts/drowned-bells.json ~/.config/herdr-app/layouts/
 herdr-app check ~/.config/herdr-app/mods/drowned-bells
 herdr-app do layout.switch --name drowned-bells
 ```
 
-`ctrl-shift-l` switches back to another layout. To update, run the same commands again: they replace the files of this layout.
+`ctrl-shift-l` switches back to another layout. To update, run `git pull` in the folder you cloned, then the last four commands again: they replace the files of this layout.
 
 ### The bell sound (optional)
 
